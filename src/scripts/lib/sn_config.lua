@@ -1,7 +1,7 @@
 -- Stream Nickname: settings (tempest.config / tempest.save_config).
 --
--- The file holds the nickname, three switches, the language and the shortcut, nothing else: the account name is never written to
--- disk (it is learnt from the game each session and kept in memory only).
+-- The file holds the nickname, four switches, the language and the shortcut, nothing else: the account
+-- name and the match IDs are never written to disk (learnt from the game each session, memory only).
 
 local Text = require("lib.sn_text")
 local Keys = require("lib.sn_keys")
@@ -15,6 +15,7 @@ C.DEFAULTS = {
 	nickname = "",       -- what the screen shows instead of the account name
 	onboarded = false,   -- the quick start was finished once
 	game_copies = true,  -- also rewrite the game's own copies of the name (menus, party, loading screen)
+	match_id = true,     -- hide the match ID (scoreboard) while masking is on (lib/sn_matchid.lua)
 	language = "auto",   -- the mod's windows: auto (the game's language) or one of C.LANGUAGES
 	hotkey = Keys.DEFAULT,   -- the shortcut that opens the settings window (lib/sn_keys.lua)
 }
@@ -38,12 +39,13 @@ function C.sanitize(raw)
 		nickname = nick or "",
 		onboarded = bool(raw.onboarded, C.DEFAULTS.onboarded),
 		game_copies = bool(raw.game_copies, C.DEFAULTS.game_copies),
+		match_id = bool(raw.match_id, C.DEFAULTS.match_id),
 		language = lang,
 		hotkey = Keys.check(raw.hotkey) == nil and raw.hotkey or Keys.DEFAULT,
 	}
 end
 
-function C.load()
+function C.read()
 	return C.sanitize(tempest.config(C.DEFAULTS))
 end
 

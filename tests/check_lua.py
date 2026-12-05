@@ -108,11 +108,12 @@ for root, _, files in os.walk(SRC):
             structure(name, strip(FILES[name], name))
 
 EXPECTED = {"main.lua", "lib/sn_text.lua", "lib/sn_config.lua", "lib/sn_game.lua", "lib/sn_hooks.lua",
-            "lib/sn_lang.lua", "lib/sn_ui.lua", "lib/sn_native.lua", "lib/sn_fonts.lua", "lib/sn_keys.lua"}
+            "lib/sn_lang.lua", "lib/sn_ui.lua", "lib/sn_native.lua", "lib/sn_fonts.lua", "lib/sn_keys.lua",
+            "lib/sn_matchid.lua"}
 for missing in sorted(EXPECTED - set(FILES)):
     err(f"fichier manquant : src/scripts/{missing}")
 for extra in sorted(set(FILES) - EXPECTED):
-    err(f"fichier Lua inattendu : src/scripts/{extra} (le mod reste limité à ses 10 fichiers Lua)")
+    err(f"fichier Lua inattendu : src/scripts/{extra} (le mod reste limité à ses 11 fichiers Lua)")
 
 # ------------------------------------------------------------------ texts
 lang = FILES.get("lib/sn_lang.lua", "")
@@ -191,6 +192,7 @@ FORBIDDEN = {
     r"pcall\(\s*tempest\.queue": "pcall autour de tempest.queue",
     r"\b(?:if|and|or|not)\s+ui\.[a-z_]+\s*(?:then|and|or|\))": "test d'existence d'une fonction ui",
     r"\bbit\s*=|\bbit\s+or\b|\bbit\s*\)\s*or\b": "repli pour bit",
+    r"load\s*\(|\bloadstring\b|\bdofile\b": "load( / loadstring / dofile (signalé par l'analyse de Tempest, même dans un commentaire)",
     r"\bhttp\.": "réseau (http)", r"\bmemory\.": "mémoire brute", r"\bui\.C\b|\bffi\b": "FFI",
     r"\bio\.|\bos\.(?:execute|remove|rename|getenv)": "accès fichier / système",
     r"\bdump_sdk\b|\bgame_dir\b": "dump du SDK / fichiers du jeu",

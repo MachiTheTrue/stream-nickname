@@ -35,6 +35,12 @@ game writes it again. Match history and profiles are not covered.
 - The option **"Also mask menus, chat and the loading screen"** turns off both the game copies and
   the native hooks.
 
+## Match ID
+The scoreboard (Tab) shows the match ID, which match-history sites can use to list every player of
+the match. The option **"Hide the match ID"** (on by default, while masking is on) shows asterisks
+instead of the number, in every game language. No fake number is shown (it could belong to a real
+match of other players). Match IDs are kept in memory only, never written to the log or the settings.
+
 ## Keys, commands, languages
 - `Ctrl+Shift+N`: settings (on / off, nickname, status, and a Settings section for the language, the
   shortcut and the quick start). The shortcut can be changed there: Ctrl or Alt + a letter, a digit
@@ -47,8 +53,14 @@ game writes it again. Match history and profiles are not covered.
 ## Privacy
 Your account name and your Steam name are kept in memory for the session only: never written to the
 settings file, the log or the mod's windows. The settings file holds your nickname, the language, the
-shortcut and three switches.
+shortcut and four switches.
+
+## Acceptable use
+Made only to protect your privacy and anonymity (for example on stream). Do not use it to cheat,
+hack, exploit bugs, evade bans or other sanctions, harass, deceive or impersonate anyone, or for
+anything illegal. These rules are part of the license (see LICENSE).
 
 ## Credits and license
-Created by **Machi Konno** (Discord: `machi.konno`). MIT License (see LICENSE): you may reuse, modify
-and share the code, keeping the copyright notice that credits the author.
+Created by **Machi Konno** (Discord: `machi.konno`). MIT License with an acceptable-use clause (see
+LICENSE): you may reuse, modify and share the code, keeping the copyright notice that credits the
+author, for privacy only (no cheating, no illegal use).

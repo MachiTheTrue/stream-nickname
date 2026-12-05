@@ -6,11 +6,11 @@ Notes techniques : audit des écrans, architecture, limites, tests et validation
 |---|---|
 | Nom affiché | **Stream Nickname** (commande `streamnick`, préfixe de log `[streamnick]`) |
 | id | `paladins-streamnickname-81` |
-| Version | 0.3.3 (voir [CHANGELOG.md](CHANGELOG.md)) |
+| Version | 0.4.0 (voir [CHANGELOG.md](CHANGELOG.md)) |
 | Auteur | Machi Konno (Discord : machi.konno) |
 | Type | Mod Lua, dépend de `tempest-scripting>=1.1.0` |
 | Portée | **une seule fonction** : le nom du compte du joueur local remplacé par un pseudo sur l'écran de ce PC |
-| État | `check_lua.py` OK, `run_lua_tests.ps1` 1510/1510 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Non vérifié en jeu** : voir [À valider en jeu](#à-valider-en-jeu) |
+| État | `check_lua.py` OK, `run_lua_tests.ps1` 1574/1574 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Non vérifié en jeu** : voir [À valider en jeu](#à-valider-en-jeu) |
 
 ## Audit (build 8.1.5839.0)
 Sources : `types/tempest.d.lua` (Tempest Scripting 1.1.0), chaînes de `Tempest.Scripting32.dll`, listes d'exports `Work\Extracted\8.1.5839.0\upk\*_ls.txt` et `upk ls` de `GFxUI.upk` (lecture seule).
@@ -108,6 +108,7 @@ Paladins-StreamNickname-8.1\
 │        ├─ sn_lang.lua        textes du mod (8 langues)
 │        ├─ sn_fonts.lua       polices Windows des fenêtres (cyrillique, CJK), chargées par tempest.queue
 │        ├─ sn_keys.lua        raccourci d'ouverture : validation, conflits, saisie d'un nouveau raccourci
+│        ├─ sn_matchid.lua     ID de partie masqué par des astérisques (libellés des 9 langues du jeu, Lua pur)
 │        └─ sn_ui.lua          prise en main et réglages (API ui de Tempest, style de Counter & Shop Helper)
 ├─ tests\
 │  ├─ check_lua.py             contrôles statiques
@@ -149,7 +150,7 @@ powershell -ExecutionPolicy Bypass -File tests\run_lua_tests.ps1     # doit fini
 $T = "C:\FiF Project\Tools\TempestStudio\1.0.0-alpha.10"
 $M = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1"
 $K = "$env:USERPROFILE\.tempest-keys\machi-konno-v2"
-$P = "$M\dist\Paladins-StreamNickname-8.1-0.3.3.tempest"
+$P = "$M\dist\Paladins-StreamNickname-8.1-0.4.0.tempest"
 & "$T\tempest-cli.exe" mod pack   "$M\src" $P --key "$K.key"
 & "$T\tempest-cli.exe" mod verify $P --game-path "C:\Program Files (x86)\Steam\steamapps\common\Paladins"
 ```

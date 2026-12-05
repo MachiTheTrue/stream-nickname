@@ -721,6 +721,32 @@ do
 	check(#nlog >= 3, "rewrites logged without the name (" .. #nlog .. " lines)")
 end
 
+section("sn_matchid: the match ID on screen")
+do
+	local M = require("lib.sn_matchid")
+	local seen = {}
+	eq((M.mask("Match ID: 1234567890", seen)), "Match ID: **********", "English label")
+	eq((M.mask("MATCH ID: 1234567890", {})), "MATCH ID: **********", "upper-case label")
+	eq((M.mask("ID partie\194\160: 987654321", {})), "ID partie\194\160: *********", "French label (no-break space)")
+	eq((M.mask("Match-ID: 55555555", {})), "Match-ID: ********", "German label")
+	eq((M.mask("ID de partida: 123456", {})), "ID de partida: ******", "Spanish label")
+	eq((M.mask("\232\169\166\229\144\136ID: 7654321", {})), "\232\169\166\229\144\136ID: *******", "Japanese label")
+	eq((M.mask("ID \208\188\208\176\209\130\209\135\208\176: 1234567", {})), "ID \208\188\208\176\209\130\209\135\208\176: *******", "Russian label")
+	eq((M.mask("Kar\197\159\196\177la\197\159ma Kimli\196\159i: 1234567", {})), "Kar\197\159\196\177la\197\159ma Kimli\196\159i: *******", "Turkish label")
+	local plain, changed = M.mask("Gold 798638, level 68", {})
+	check(plain == "Gold 798638, level 68" and not changed, "numbers without the label are left alone")
+	eq(seen[1], "1234567890", "the match ID is remembered for the session")
+	eq((M.mask("Replay 1234567890 saved", seen)), "Replay ********** saved", "a remembered ID shown alone is hidden too")
+	eq((M.mask("11234567890", seen)), "11234567890", "a longer number that only contains the ID is left alone")
+	local few = {}
+	M.mask("Match ID: 12345", few)
+	eq(#few, 0, "short numbers are never remembered")
+	local many = {}
+	for i = 1, 30 do M.mask("Match ID: " .. (1000000 + i), many) end
+	eq(#many, M.MAX_SEEN, "at most MAX_SEEN IDs kept")
+	check(select(2, M.mask(nil, {})) == false, "not a string: unchanged")
+end
+
 section("sn_hooks")
 local hm = Text.context({ REAL }, "Nick")
 local function hmask(s) return Text.mask(s, hm) end
@@ -876,6 +902,26 @@ draw()
 draw()
 eq(W.pri.PlayerName, "Other", "copies on again")
 eq(native_count(), 3, "native text hooks back with the game copies")
+
+section("main: match ID")
+local sb = { S = "Match ID: 1234567890" }
+hook_for("GFxUI.GFxObject.SetString").fn(nil, sb)
+eq(sb.S, "Match ID: **********", "scoreboard match ID hidden by default")
+local both = { Text = REAL .. " - Match ID: 1234567890" }
+hook_for("GFxUI.GFxObject.SetText").fn(nil, both)
+eq(both.Text, "Other - Match ID: **********", "name and match ID masked in one text")
+draw()
+check(shown("Hide the match ID"), "match ID option shown")
+MOCK.toggle["Hide the match ID"] = true
+draw()
+eq(CONFIG_FILE.match_id, false, "saved: match ID shown")
+local sb2 = { S = "Match ID: 1234567890" }
+hook_for("GFxUI.GFxObject.SetString").fn(nil, sb2)
+eq(sb2.S, "Match ID: 1234567890", "option off: match ID left alone")
+MOCK.toggle["Hide the match ID"] = true
+draw()
+eq(CONFIG_FILE.match_id, true, "saved: match ID hidden again")
+eq(#shared.streamnick.match_ids, 1, "the match ID is kept in memory only")
 
 section("main: masking off and on")
 MOCK.toggle["Mask my name on screen"] = true
@@ -1165,6 +1211,10 @@ for _, s in ipairs(EVERYTHING) do
 end
 eq(leaks, 0, "the account and Steam names never reached the log, a toast, the config or a window (" .. #EVERYTHING .. " strings)")
 check(SAVES > 0, "config saved during the run")
+local id_leaks = 0
+for _, s in ipairs(LOG) do if s:find("1234567890", 1, true) then id_leaks = id_leaks + 1 end end
+for _, v in pairs(CONFIG_FILE) do if tostring(v):find("1234567890", 1, true) then id_leaks = id_leaks + 1 end end
+eq(id_leaks, 0, "the match ID never reached the log or the config")
 
 -- ------------------------------------------------------------------ report
 note(passed .. " passed, " .. failed .. " failed")

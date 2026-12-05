@@ -16,7 +16,7 @@
 -- The account name and the platform (Steam) name are kept in memory for the session, never written
 -- to a file, the log or the mod's windows.
 
-local VERSION = "0.3.3"
+local VERSION = "0.4.0"
 local AUTHOR, DISCORD = "Machi Konno", "machi.konno"
 local COMMAND = "streamnick"
 local PLATFORM_EVERY = 10   -- seconds between two asks of the platform (Steam) name
@@ -31,25 +31,27 @@ local Native = require("lib.sn_native")
 local L = require("lib.sn_lang")
 local Fonts = require("lib.sn_fonts")
 local Keys = require("lib.sn_keys")
+local MatchId = require("lib.sn_matchid")
 local View = require("lib.sn_ui")
 
 local function log(fmt, ...)
 	tempest.log("[streamnick] " .. string.format(fmt, ...))
 end
 
--- Survives a hot reload (Tempest drops the old hooks, keys and command itself).
+-- Survives a hot reload: Tempest drops the old hooks, keys and command itself.
 shared.streamnick = shared.streamnick or {}
 local S = shared.streamnick
 S.names = S.names or {}     -- account names seen this session (memory only)
 S.retired = S.retired or {} -- nicknames used earlier this session: never taken for an account name
 S.orig = S.orig or {}       -- originals of the rewritten game copies, by object and property
-S.fonts = S.fonts or {}     -- the windows' font sets (lib/sn_fonts.lua), kept so a reload reuses them
+S.fonts = S.fonts or {}
+S.match_ids = S.match_ids or {} -- match IDs seen on screen this session (memory only, never logged)     -- the windows' font sets (lib/sn_fonts.lua), kept so a reload reuses them
 if S.captured then
 	ui.capture(false)
 	S.captured = false
 end
 
-local cfg = Config.load()
+local cfg = Config.read()
 local A = { cfg = cfg, S = S, view = nil, draft = cfg.nickname, shown = 0, hooks = nil, m = nil,
 	command = COMMAND, queue = {}, version = VERSION, author = AUTHOR, discord = DISCORD,
 	game_language = "en", fonts = nil }
@@ -58,8 +60,14 @@ local function save()
 	for k, v in pairs(Config.save(cfg)) do cfg[k] = v end
 end
 
+-- Every text the hooks see: the account name(s) -> the nickname, then the match ID -> asterisks.
 local function mask(s)
-	return Text.mask(s, A.m)
+	local out, changed = Text.mask(s, A.m)
+	if cfg.match_id then
+		local hidden, id_changed = MatchId.mask(out, S.match_ids)
+		if id_changed then return hidden, true end
+	end
+	return out, changed
 end
 
 function A.rebuild()
@@ -157,6 +165,11 @@ function A.set_game_copies(on)
 	if cfg.enabled then
 		if on then native_on() else native_off() end
 	end
+end
+
+function A.set_match_id(on)
+	cfg.match_id = on
+	save()
 end
 
 function A.set_language(lang)

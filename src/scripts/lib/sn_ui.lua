@@ -236,6 +236,9 @@ local function settings(A)
 			local copies, copies_changed = ui.checkbox(L.t("set_copies"), cfg.game_copies)
 			if copies_changed then A.set_game_copies(copies) end
 			para_colored(C.DIM, L.t("set_copies_help"))
+			local hide_id, hide_id_changed = ui.checkbox(L.t("set_match_id"), cfg.match_id)
+			if hide_id_changed then A.set_match_id(hide_id) end
+			para_colored(C.DIM, L.t("set_match_id_help"))
 
 			status(A)
 

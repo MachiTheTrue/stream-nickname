@@ -68,7 +68,7 @@ end
 
 -- Adds the regular and bold fonts of `set` (from tempest.queue). A CJK font is merged into the base
 -- font added just before it, so the order matters; nothing is merged into a missing base font.
-local function load(set, L)
+local function add_set(set, L)
 	if set.state ~= "queued" then return end
 	set.state = "loading"
 	local order = { CJK[set.group] and set.group or nil }   -- the set's own language first
@@ -96,7 +96,7 @@ function F.tick(store, lang, L, now)
 	local stale = set.state == "queued" and now - set.queued_at > F.RETRY
 	if (set.state == "pending" and ui.ready()) or (stale and set.tries < F.TRIES) then
 		set.state, set.queued_at, set.tries = "queued", now, set.tries + 1
-		tempest.queue(function() load(set, L) end)
+		tempest.queue(function() add_set(set, L) end)
 	elseif stale then
 		set.state = "failed"
 	elseif set.state == "loaded" then

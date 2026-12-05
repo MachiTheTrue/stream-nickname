@@ -4,6 +4,14 @@ Target game build: **8.1.5839.0** (Wekono's Wake Hotfix 1). Author: **Machi Konn
 
 One `## X.Y.Z — YYYY-MM-DD` section per version, newest first. Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`); `src/manifest.toml` is the reference and `check-version.ps1` checks that every file says the same.
 
+## 0.4.0 — 2026-12-05
+Match ID protection and a privacy-only license.
+
+- **Match ID:** new option *Hide the match ID* (on by default, works while masking is on): the scoreboard's `Match ID: …` shows asterisks of the same length instead of the number, with the game's label in every language (`Lang_*.json`, `PALADINS_MATCH_ID`). A number seen after the label is remembered for the session (memory only) and hidden when shown alone. No fake ID is shown: an invented number could be a real match of other players. New `lib/sn_matchid.lua`; the setting is `match_id` in the settings file. Texts in the 8 languages.
+- **License:** `LICENSE` (now also at the root of the repository) adds an acceptable-use clause to the MIT License: privacy and anonymity only; no cheating, hacks, bug exploits, ban or sanction evasion, harassment, impersonation or illegal use.
+- **Tempest scan:** no more `uses load(` warnings: `Config.load` is now `Config.read`, the font loader is `add_set`, and a comment was reworded. `check_lua.py` now refuses `load(`, `loadstring` and `dofile`.
+- **Tests:** 1574 checks.
+
 ## 0.3.3 — 2026-12-05
 Ready for the Tempest review: 8 languages, a clearer window, a neutral description.
 
