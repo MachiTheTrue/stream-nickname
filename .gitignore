@@ -1,0 +1,37 @@
+# Stream Nickname: what never goes into git.
+# Signing keys and secrets stay in %USERPROFILE%\.tempest-keys\, outside this folder.
+*.key
+*.pem
+*.p12
+*.pfx
+.env
+.env.*
+# Build output: signed packages are release assets.
+dist/
+*.tempest
+*.zip
+# Game files, SDK dumps, logs
+types/sdk/
+*.upk
+*.log
+# The mod's own settings file (nickname) if copied here from the game folder
+config.toml
+# Test output, temporary and scratch files
+*.orig
+*.swp
+*~
+# Local tool settings (may hold personal paths or tokens)
+.claude/settings.local.json
+.vscode/
+node_modules/
+# Python caches, editor and OS files
+__pycache__/
+*.py[cod]
+*.tmp
+*.bak
+.idea/
+.vs/
+Thumbs.db
+ehthumbs.db
+.DS_Store
+desktop.ini

@@ -1,0 +1,13 @@
+[mod]
+id = "paladins-streamnickname-81"
+name = "Stream Nickname"
+version = "0.3.3"
+icon = "icon.png"
+readme = "README.md"
+dependencies = [
+    "tempest-scripting>=1.1.0",
+]
+
+[[mod.authors]]
+name = "Machi Konno"
+link = "Discord: machi.konno"

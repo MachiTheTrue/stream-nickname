@@ -1,0 +1,126 @@
+# Changelog — Stream Nickname
+
+Target game build: **8.1.5839.0** (Wekono's Wake Hotfix 1). Author: **Machi Konno** (Discord: **machi.konno**).
+
+One `## X.Y.Z — YYYY-MM-DD` section per version, newest first. Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`); `src/manifest.toml` is the reference and `check-version.ps1` checks that every file says the same.
+
+## 0.3.3 — 2026-12-05
+Ready for the Tempest review: 8 languages, a clearer window, a neutral description.
+
+- **Languages:** English, Français, Deutsch, Italiano, Русский, 简体中文, 日本語, 한국어, and Auto (the game's language: the engine's `GetLanguage`, then `lang.language()`). A game language the mod does not have shows English.
+- **Fonts:** new `lib/sn_fonts.lua` loads Windows' own fonts (Segoe UI; Microsoft YaHei, Yu Gothic or Malgun Gothic merged in, limited to the glyphs of the texts) from `tempest.queue` once the UI is up, so Cyrillic and CJK texts are drawn. A missing font file leaves the default font; no font is shipped.
+- **Window:** the look of Counter & Shop Helper (palette, spacing, bold title, sections under headers, footer with the version and the author); status lines in green / amber / red; the language list shows each language in its own name.
+- **Option renamed:** "Also mask menus, chat and the loading screen", with a note saying it rewrites the local copies of the name and drives the native hooks; turned off, the scoreboard and kill feed stay masked.
+- **Texts:** the quick start and the README say that in-game friends, servers, replays and match history keep the account's real username ("real username", "vrai pseudo" in French, worded naturally in each language).
+- **Settings section:** language, the shortcut that opens the window and the quick start, under one header. The shortcut can be changed (Change, then press the new keys; Escape cancels) and reset to `Ctrl+Shift+N`. It needs Ctrl or Alt, so typing in the chat never opens the window; shortcuts of Windows (`Alt+F4`), Tempest's profiler, Counter & Shop Helper's defaults and the dev probe are refused. Saved in the settings file (`hotkey`); an unusable value goes back to the default. New `lib/sn_keys.lua`.
+- **Credits:** author and Discord (`machi.konno`) in the window footer, the README and the MIT license.
+- `check_lua.py` checks the 8 languages (same keys and arguments, each script's characters only, no English left in a translation).
+- Tests: 1510 checks (Settings section and shortcut change included).
+
+## 0.3.2 — 2026-12-05
+The menus, party, champion select, chat and loading screen show the nickname again, without any Scaleform path.
+
+In game, 0.3.1 showed the real name in the main menu, party, champion select, the HUD chat, the kill feed and on the 5v5 card: the game's C++ code pushes those texts into Scaleform itself, before the mod has learnt the names, and never redraws them (the game copies were right, the screen was not). Removing `sn_screen.lua` had uncovered them.
+
+- **Native text hooks (Win64):** `lib/sn_native.lua` now detours the three engine functions that carry that text to Scaleform: `UGFxObject::SetText` and `UGFxObject::SetString` (RVA `0xc342a0` / `0xc340f0` in 8.1.5839.0, the C++ side of the GFx natives, about 600 callers) and the transition movie's invoke (5v5 card). Before the call goes on, a text holding your account or Steam name is rewritten with the engine's own string copy. Each signature must match exactly once and every hook must be accepted, or none is installed (all or nothing, logged).
+- **Invoke:** every string argument is looked at (at most 32), not only the name argument of three known methods; the log names the ActionScript method the first time a name is rewritten there (never the name).
+- **Bounds:** at most 1024 characters read per text, at most 32 arguments per call; a text above the bound is left alone. The log says each kind of rewrite once, not every frame.
+- **Status:** "Menus, chat and loading screen: active (n name(s) rewritten)" replaces the card line.
+- **Steam name:** asked every second until found (then every 10 s), so fewer menus are written before the mod knows it. A text the game wrote before the names were known keeps the real name until the game writes it again.
+- Tests: 407 checks.
+
+## 0.3.1 — 2026-12-05
+Clean-up for the Tempest review: no game data written in the code, the documented APIs called directly.
+
+- **Removed `lib/sn_screen.lua`:** the mod no longer reads or writes Scaleform fields by hard-coded path (about 80 paths, 15 fixed chat lines, every frame). The menus, party, champion select and chat now get the nickname from the game's own copies of the name (reflection), the text hooks and the chat lines kept by the UI data. A menu already on screen when masking is turned on shows the nickname at its next refresh.
+- **Removed** the match history records looked up by a guessed object name (`Transient.UIData_PlayerMatchRecord_0..9`): match history and profiles are not covered.
+- **Language:** the engine's language first, then `lang.language()` when the engine gives none.
+- **Code:** no defensive "does this object have `has`?" tests (every property walked is an object property), comments describe the code only.
+- **Native hook:** the temporary buffers are released even when the engine's string copy raises; a hot reload removes the previous hook (only if `memory.hooks()` still lists it on the invoke address) before installing its own; the hook now follows the "Also rewrite the game's own copies of my name" setting.
+- **Package:** README tells about the native hook (Win64 client only, signature for build 8.1.5839.0); original icon (`icon.png`, 512 × 512, drawn by `tests/make_icon.py`); MIT License.
+- `check_lua.py` refuses Scaleform paths, objects found by name and defensive method tests.
+- Tests: 392 checks.
+
+## 0.3.0 — 2026-12-05
+The loading screen card shows the nickname.
+
+The 0.2.6 captures (2026-12-04 and 2026-12-05) settled it: the 5v5 card is in no scene of the HUD and its names come from no script property. The lobby HUD's native builder fills it from the match start packet, calling the transition movie's invoke method with `asc_SetFriend` / `asc_SetEnemy (nIndex, sName, …)`, then `asc_PlayerReady (sName)` as players load.
+
+- **Native hook (Win64):** `lib/sn_native.lua` detours that invoke method (`memory.hook`, found by signature, RVA `0x16ddd80` in 8.1.5839.0) and, before the call goes on, rewrites the name argument when it holds your account or Steam name. The new text is written with the engine's own string copy (`FString::operator=`), so the game's allocator owns it. Other players' names and every other call are left alone. A signature that does not match exactly once leaves the card alone (Tempest log: `loading screen card: not available, …`); the Win32 client is not covered.
+- **Status:** the settings window says whether the card hook is active and how many names it rewrote.
+- **Removed:** the 0.2.3 to 0.2.6 searches for the card (HUD levels, `LoadScene` hook, likely scene names, scene table) and their `loading screen scene` log line.
+- **Rule change:** raw memory is allowed in `lib/sn_native.lua` only (`check_lua.py`).
+- Tests: 418 checks (fake address space for the hook).
+
+## 0.2.6 — 2026-11-30
+The loading screen card, found through the HUD's scene table.
+
+The 0.2.5 capture showed every lobby scene unloaded and every match scene loaded on the way into a match, but no scene whose movie is a transition: the 5v5 card is a scene of the HUD movie opened earlier and only shown / hidden (`UIMoviePlayer.ShowTransitionScene`), so `LoadScene` never announced it to the mod.
+
+- **Scene table:** every 2 seconds the mod goes through the HUD movie's scenes (`UIGameMoviePlayer.m_Scenes`) and the one holding a `TransitionScreen` is the loading screen card, whatever its name and even when it was opened before the mod. Its name fields (`Blue0..4.Name` / `Red0..4.Name`) are then rewritten every frame when they hold your name. Log: `loading screen scene: <name> (scene table)`.
+- Tests: 404 checks.
+
+## 0.2.5 — 2026-11-30
+The 5v5 loading screen card.
+
+0.2.4 masked every screen tested except the loading screen card. Its movie (`transition.transitionvs`, card fields `TransitionScreen.Blue0..4.Name` / `Red0..4.Name`, filled from the game's C++ code) was not on the HUD movie's levels tried in 0.2.3, and the dev probe's travel event never fired on the way into a match. In the last session the game drew frames before and after a 2.1 s pause while the map loaded, so the card can be rewritten while it is shown.
+
+- **Loading screen scenes:** the game opens its screens with `LoadScene(sName, sPath, nDepth)`. The mod listens to it (`tempest.on("LoadScene")`) and keeps the name of every scene whose movie path is a transition; every frame, that scene's card fields (`SceneManagerInstance.<scene>.view.TransitionScreen.Blue0..4.Name` / `Red0..4.Name`) are rewritten when they hold your name. A few likely scene names are tried too, for a screen opened before the mod. Other players' names are left alone. Log: `loading screen scene: <name>`.
+- Tests: 395 checks.
+
+## 0.2.4 — 2026-11-30
+Top left of champion select.
+
+In champion select the real name was seen at the top left. The first blue slot (`TeamBlue.Player0`) holds only the name widget, already masked in the 0.2.2 capture; the same capture still showed the main menu card's `NameStandard.TF`, which stays on screen there and is masked since 0.2.3. The two titles of that area are rewritten too when they hold a masked name: the page header `UIHeader.view.UIHeader.Header.HeaderTitle.TF` and champion select's `Header.Title.TF`.
+
+- Tests: 383 checks.
+
+## 0.2.3 — 2026-11-30
+The main menu card, for real.
+
+The 0.2.2 capture found the field the main menu card actually shows for an account without VIP: `UIProfileMini…Player.NameVIP.NameStandard.TF`, inside the name widget, next to its four VIP layers. 0.2.2 targeted `Player.Name`, which the movie defines but the game does not fill.
+
+- **Every name widget:** its `NameStandard.TF` field is rewritten with the four VIP layers (main menu, party, champion select, profile and match history).
+- **5v5 loading screen, first try:** `TransitionScreen.Blue0..4.Name` / `Red0..4.Name` are looked for on the HUD movie's levels `_level0` to `_level5`; a path that does not exist costs one read. Where the game really loads that movie is being measured by the dev probe.
+- Tests: 381 checks.
+
+## 0.2.2 — 2026-11-30
+The main menu name, champion select and match history.
+
+The 0.2.1 capture showed every "VIP name" layer of the main menu card already holding the nickname while the card still showed the real name: an account without VIP sees a plain text field next to the VIP widget, `UIProfileMini.Player.Name`, which the probe's scan could not see (it has no script-side object). The movies' instance trees (`Scripts/swf_tree.py` on the exported `.gfx` files) list every text field by path.
+
+- **Main menu:** the plain name field `UIProfileMini.view.UIProfileMini.Player.Name` is rewritten too.
+- **Champion select:** `UIMatchLobby.view.UIMatchLobby.TeamBlue.Player0..4.NameVIP` and `TeamRed.Player0..4.NameVIP` (4 layers each); only your own name is ever changed, so a skin change that makes the game redraw your name is corrected at the next frame.
+- **Party, friends, blocked:** the details panel of the selected player (`…Party|Friends|Blocked.Details.Name.TF`).
+- **Match history:** `UIData_PlayerMatchRecord.sPlayer`. No declared property leads to the records, so they are looked up by name (`Transient.UIData_PlayerMatchRecord_0` to `_9`, `tempest.find_object`) every 2 seconds; restored when masking is turned off.
+- Not covered yet: the 5v5 loading screen (`TransitionScreen.Blue0..4.Name`), a separate movie; the dev probe's *Find movies* button locates it.
+- Tests: 377 checks.
+
+## 0.2.1 — 2026-11-30
+Screens the game draws by itself now follow too.
+
+The 0.2.0 test in game (dev probe capture of 2026-11-30, with a screen-by-screen checklist) showed the game's data already holding the nickname, while the main menu (bottom right), the party, the profile and the chat still showed the real name: those screens get their text from the game's C++ code, straight into the Scaleform movie, and only redraw when the game refreshes them (for example after another skin is picked in champion select).
+
+- **Name fields on screen** (new `lib/sn_screen.lua`): every frame, for the scenes that are on screen, the known name fields are read back from the movie and rewritten when they hold your account name or your Steam name (`GetVariableString` / `SetVariableString` on their path): main menu name (`UIProfileMini`), party list (`UISocial`, members 0 to 4), profile and match history (`UIProfile`), match chat lines (`UIHudChat` Output0 to Output14), lobby chat lines (`UILobbyChat` tabs). A "VIP name" is drawn four times (Base, Mask, Stroke0, Stroke1): every layer is rewritten. Scenes that are not on screen are not read.
+- **More game copies:** the lobby HUD's `m_PlayerCTAName` (live HUD and its class default object), and the chat lines kept by the UI data (`TgChatData.m_sSender` of your own lines, your name quoted in `m_sMessage`), read four times per second. All restored when masking is turned off.
+- Settings window: *Name fields rewritten on screen: n*.
+- Not covered yet, being measured with the dev probe: champion select's player names and the 5v5 loading screen (a separate movie the HUD does not reference).
+- Tests: 364 checks (screen fields with their four layers, scenes not on screen left unread, a field the game writes again rewritten at the next pass, chat lines, lobby chat, CTA name and default object, restore).
+
+## 0.2.0 — 2026-11-30
+The Steam name is masked too.
+
+- **Platform (Steam) name:** the main menu shows the Steam name, which is not the Paladins account name, and the lobby's player info holds it as well (seen with the dev probe: an 11-character name in `PlayerName`, neither the account name nor the nickname). The mod now asks the game for it, `LocalPlayer.GetNickname()` (read only, once every 10 seconds), and masks it everywhere the account name is masked: text on its way to the screen, name functions, the game's own copies (a player info holding it shows the nickname).
+- Same rules as the account name: whole words, any letter case, kept in memory only, never written to the settings file, the log or a window; "Player" (the local range) and the nickname are never taken for it.
+- Settings window: a status line *Steam name: found (never shown here)* / *not found yet*. The quick start says both names are replaced.
+- Tests: 332 checks (Steam name learnt, masked in text and in capitals, lobby player info rewritten and restored, asked once and not every frame, never leaked).
+
+## 0.1.0 — 2026-11-29
+First version: one feature, the local player's account name replaced by a nickname on this PC's screen.
+
+- **Quick start on first launch:** what the mod changes, what it cannot change (other players, servers, replays and other streams still see the real name), the nickname box (20 characters, no markup characters) and *Start masking*.
+- **Settings window** (`Ctrl+Shift+N`, console `streamnick`, `streamnick on` / `off`): on / off, nickname, game copies on / off, language (Auto, English, Français), status (account name found or not, copies showing the nickname, screen text hooks active and any that Tempest refused).
+- **Screen text:** every string the game's scripts hand to a Scaleform movie (`GFxObject.SetString` / `SetText` / `SetElementString` / `SetElementMemberString`, `GFxMoviePlayer.SetVariableString`), chat lines and kill / assist alerts, and the names returned by `GetPlayerNameForMsgDisplay`, `GetPlayerNameForRender`, `TgRepInfo_TaskForce.GetPlayerName` and `GetPlayerDisplayName`. Whole words only, any letter case, clan tag removed with the name; other players' names are left alone.
+- **Game copies** (on by default): the self entries of the UI data (`m_Social.m_Party`, `m_Match.MatchMembers` and their `pPlayerData`, which the menus, party, champion select and loading screen read natively) and the local player info (`PlayerName`, `c_PlayerNameWithTag`), rewritten in memory and written back when masking is turned off.
+- **Privacy:** the account name is learnt from the self entries (`bIsSelf`) and kept in memory only, never written to the settings file, the log or a window. Nothing is sent, no game function is called.
+- **Tests:** `tests/check_lua.py` (structure, texts, Tempest API rules, local-only and privacy rules, manifest) and `tests/run_lua_tests.ps1` (314 checks with the game's Lua 5.1, mocked Tempest and game objects). Not yet checked in game.

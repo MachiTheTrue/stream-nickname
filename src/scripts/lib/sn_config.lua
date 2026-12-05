@@ -1,0 +1,56 @@
+-- Stream Nickname: settings (tempest.config / tempest.save_config).
+--
+-- The file holds the nickname, three switches, the language and the shortcut, nothing else: the account name is never written to
+-- disk (it is learnt from the game each session and kept in memory only).
+
+local Text = require("lib.sn_text")
+local Keys = require("lib.sn_keys")
+
+local C = {}
+
+C.LANGUAGES = { "auto", "en", "fr", "de", "it", "ru", "zh", "ja", "ko" }
+
+C.DEFAULTS = {
+	enabled = false,     -- masking on
+	nickname = "",       -- what the screen shows instead of the account name
+	onboarded = false,   -- the quick start was finished once
+	game_copies = true,  -- also rewrite the game's own copies of the name (menus, party, loading screen)
+	language = "auto",   -- the mod's windows: auto (the game's language) or one of C.LANGUAGES
+	hotkey = Keys.DEFAULT,   -- the shortcut that opens the settings window (lib/sn_keys.lua)
+}
+
+local function bool(v, default)
+	if type(v) == "boolean" then return v end
+	return default
+end
+
+-- Any table -> valid settings. An invalid nickname is dropped and turns masking off; an unusable
+-- shortcut goes back to the default one.
+function C.sanitize(raw)
+	raw = type(raw) == "table" and raw or {}
+	local nick = type(raw.nickname) == "string" and Text.validate(raw.nickname) or nil
+	local lang = "auto"
+	for _, l in ipairs(C.LANGUAGES) do
+		if raw.language == l then lang = l end
+	end
+	return {
+		enabled = bool(raw.enabled, C.DEFAULTS.enabled) and nick ~= nil,
+		nickname = nick or "",
+		onboarded = bool(raw.onboarded, C.DEFAULTS.onboarded),
+		game_copies = bool(raw.game_copies, C.DEFAULTS.game_copies),
+		language = lang,
+		hotkey = Keys.check(raw.hotkey) == nil and raw.hotkey or Keys.DEFAULT,
+	}
+end
+
+function C.load()
+	return C.sanitize(tempest.config(C.DEFAULTS))
+end
+
+function C.save(cfg)
+	local clean = C.sanitize(cfg)
+	tempest.save_config(clean)
+	return clean
+end
+
+return C

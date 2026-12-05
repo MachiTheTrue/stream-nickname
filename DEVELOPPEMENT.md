@@ -1,0 +1,166 @@
+# Stream Nickname — notes de développement
+
+Notes techniques : audit des écrans, architecture, limites, tests et validation en jeu. La présentation pour les joueurs est dans [README.md](README.md), l'historique dans [CHANGELOG.md](CHANGELOG.md).
+
+| | |
+|---|---|
+| Nom affiché | **Stream Nickname** (commande `streamnick`, préfixe de log `[streamnick]`) |
+| id | `paladins-streamnickname-81` |
+| Version | 0.3.3 (voir [CHANGELOG.md](CHANGELOG.md)) |
+| Auteur | Machi Konno (Discord : machi.konno) |
+| Type | Mod Lua, dépend de `tempest-scripting>=1.1.0` |
+| Portée | **une seule fonction** : le nom du compte du joueur local remplacé par un pseudo sur l'écran de ce PC |
+| État | `check_lua.py` OK, `run_lua_tests.ps1` 1510/1510 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Non vérifié en jeu** : voir [À valider en jeu](#à-valider-en-jeu) |
+
+## Audit (build 8.1.5839.0)
+Sources : `types/tempest.d.lua` (Tempest Scripting 1.1.0), chaînes de `Tempest.Scripting32.dll`, listes d'exports `Work\Extracted\8.1.5839.0\upk\*_ls.txt` et `upk ls` de `GFxUI.upk` (lecture seule).
+
+### Ce que Tempest permet
+- **Hooks de fonctions** : `tempest.before` (avant l'appel, paramètres modifiables) et `tempest.on` (après, `ReturnValue`). Trois mécanismes dans la DLL : *event hook* (ProcessEvent), *script hook* (ProcessInternal, fonctions UnrealScript) et *native hooks* (table GNatives : une native appelée depuis le script). Limites relevées dans la DLL : « out-param natives stay unhookable » ; une native refusée lève « cannot hook native … ».
+- **Réflexion** : lecture et écriture des propriétés (`obj.Prop = v`), `Object:has`, tableaux `:items()`.
+- **Ce que Tempest ne voit pas** : un texte que le C++ du jeu pousse directement dans Scaleform sans passer par une UFunction. Aucune API ne permet de réécrire ce texte-là ; seule la donnée qu'il lit peut être changée.
+
+### Où le jeu garde le nom du joueur local
+| Donnée | Classe / chemin | Lu par |
+|---|---|---|
+| Entrée « moi » du groupe | `myHUD.m_pMovie.m_UIDataManager.m_Social.m_Party[i]` (`UIDataPlayer`, `bIsSelf`, `m_sName`) — présente même en solo (constat de *while-you-wait*) | menu principal, groupe (Scaleform, gestionnaire de données natif) |
+| Membres de la partie | `…m_UIDataManager.m_Match.MatchMembers[i]` (`UIData_MatchMember.m_sName`, `.pPlayerData` = `UIDataPlayer`) | sélection des champions, écran de chargement |
+| Infos du joueur en partie | `PlayerController.PlayerReplicationInfo` (`TgRepInfo_Player.PlayerName`, `c_PlayerNameWithTag`, `r_ClanTag`) — répliqué serveur → client, jamais renvoyé | tableau des scores, fil des éliminations, chat, noms au-dessus des personnages |
+| Identifiant de connexion | `UIGameMoviePlayer.m_sUserName` | écran de connexion, reconnexion — **jamais touché** |
+
+### Fonctions qui font passer un nom vers l'écran
+| Fonction | Paramètres | Utilisation |
+|---|---|---|
+| `GFxUI.GFxObject.SetString` / `SetText` / `SetElementString` / `SetElementMemberString`, `GFxMoviePlayer.SetVariableString` | `S` / `Text` | tout texte qu'un script (du jeu ou d'un mod) donne à un film Scaleform : HUD scripté (`UIHudTeam` et son `pPlayerName`), tableau de fin de partie, alertes |
+| `TgGameDC_Chat.AddChatMsg` / `AddLocalChatMsg` | `senderName`, `msg` | lignes de chat en partie |
+| `TgPlayerController.AddKillAlert` / `AddAssistAlert` | `KillerName`, `KilledName` | alertes d'élimination |
+| `TgRepInfo_Player.GetPlayerNameForMsgDisplay`, `TgPawn.GetPlayerNameForRender`, `TgRepInfo_TaskForce.GetPlayerName`, `UIGameMoviePlayer.GetPlayerDisplayName` | `ReturnValue` | noms des messages, noms rendus, listes d'équipe, nom d'affichage de la plateforme |
+
+Écartés : `PlayerReplicationInfo.GetHumanReadableName` (sert aussi à la logique et aux journaux du moteur), `PlayerController.SetName` / `ServerChangeName` / `SetPlayerName` (envoient ou remplacent le nom : interdits par `check_lua.py`).
+
+### Leçon reprise du Cosmetic Viewer (1.5.4)
+Des valeurs écrites par un mod dans `UIData_LoadoutItem` ont été renvoyées au compte. Ici, seules des **copies d'affichage du nom** sont écrites (`m_sName` des entrées `bIsSelf`, `PlayerName` du PRI) : le client ne renvoie pas son propre nom (un changement de nom passe par un achat et une requête dédiée, que le mod n'appelle jamais). Le réglage *game copies* permet de couper entièrement les écritures ; les hooks de texte, eux, n'écrivent rien dans le jeu.
+
+## Couverture par écran
+**Depuis la 0.3.1, le mod ne lit ni n'écrit plus aucun champ Scaleform par son chemin.** Les 0.2.1 à 0.3.0 réécrivaient à chaque image environ 80 champs déjà à l'écran (`lib/sn_screen.lua`, chemins relevés par la sonde). Retiré en 0.3.1 pour la revue de Tempest (critère de Tom : pas de données du jeu codées en dur), avec la recherche des enregistrements d'historique par nom deviné (`Transient.UIData_PlayerMatchRecord_0..9`).
+
+**0.3.2 : hooks natifs du texte.** Le test en jeu de la 0.3.1 (capture de la sonde du 2026-12-05 05:07) a montré le vrai nom au menu principal (`UIProfileMini/Player/NameVIP/NameVIP/{Base,Mask,Stroke0,Stroke1}`), au groupe, à la sélection des champions, dans le chat du HUD (`UIHud/UIHudChat/Output/Output0`), au fil des éliminations et sur la carte 5v5, alors que toutes les copies de données tenaient le pseudo : le C++ pousse ces textes dans Scaleform avant que le mod n'apprenne les noms (Steam à 12,8 s, compte à 26 s ; scènes chargées vers 8,85 s) et ne les redessine jamais. Désassemblage (capstone) : les deux natives GFx passent par `UGFxObject::SetText(this, const FString&, ctx)` (RVA `0xc342a0`, seule fonction qui référence la chaîne large `htmlText`) et `UGFxObject::SetString(this, const FString& membre, const FString& s, ctx)` (RVA `0xc340f0`) ; environ 600 fonctions C++ les appellent (dont l'assistant RVA `0xc36680` « enfant + SetText »). `lib/sn_native.lua` les détourne avec l'invocation de la carte 5v5, et réécrit chaque argument texte qui contient le nom.
+
+Ce qui reste, par couche :
+| Écran | Couche (0.3.2) |
+|---|---|
+| Menu principal, groupe, sélection des champions | copies du jeu (`m_Party` « moi », `MatchMembers` + `pPlayerData`, `m_PlayerCTAName`) + **hooks natifs** `SetText` / `SetString` (texte poussé par le C++) |
+| Tableau des scores, barres d'équipe, fil des éliminations, fin de partie | hooks de texte GFx, arguments et retours + copie du PRI |
+| Chat (partie et salon) | `AddChatMsg` / `AddLocalChatMsg` + lignes gardées par `m_Chat.m_AllChatData` (`TgChatData`, objets) + hooks natifs `SetText` / `SetString` |
+| Écran de chargement 5v5 | **hook natif** (`lib/sn_native.lua`, Win64, relié au réglage *game copies*). La carte n'est dans aucune scène du HUD ni aucune propriété de script (captures du 2026-11-30, du 2026-12-04 et du 2026-12-05) : le constructeur natif du HUD du salon (`TgLobbyHUD`, vtable 0xa88, paquet GO_PLAY, RVA `0x16d1920`) appelle la méthode d'invocation du film de transition (singleton, vtable `0x2f704e0` + 0xc0 → RVA `0x16ddd80`, `this, const FString* méthode, const TArray<ASValue>* args`) avec `asc_SetFriend` / `asc_SetEnemy` (nom = argument 2) et `asc_PlayerReady` (argument 1) ; depuis 0.3.2, tout argument chaîne (32 au plus) est examiné. ASValue : 0x20 octets, type à +0 (4 = chaîne), FString à +0x10. Le hook réécrit l'argument nom par `FString::operator=` du moteur (RVA `0x28e860`, `appRealloc`). Signatures vérifiées uniques dans l'exe 8.1.5839.0. Non vérifié en jeu : le journal doit montrer `native text: hooks active` puis `native text: name rewritten (asc_SetFriend)` |
+| Historique des parties, profil | **non couvert** (aucune référence par réflexion vers `UIData_PlayerMatchRecord`) |
+
+**À vérifier en jeu (0.3.2)** : menu principal (bas droite), groupe, sélection des champions, chat du HUD, fil des éliminations, carte 5v5 ; coût des hooks natifs (FPS en partie).
+
+Tableau d'origine (0.1.0) :
+| Écran | Couche | Attendu | Vérifié en jeu |
+|---|---|---|---|
+| Menu principal, salon, en-tête de profil | copies (`m_Party` « moi ») | pseudo | non |
+| Groupe | copies (`m_Party` « moi ») | pseudo | non |
+| Sélection des champions | copies (`MatchMembers` « moi » + `pPlayerData`) | pseudo | non |
+| Écran de chargement | copies (`MatchMembers`) ; texte GFx si scripté | pseudo, **incertain** : `TgLobbyHUD.LobbyTransitionPlayer.sPlayerName` est une structure temporaire que le mod ne peut pas atteindre | non |
+| Tableau des scores (`Tab`), barres d'équipe | texte GFx + copie du PRI | pseudo | non |
+| Fil des éliminations, alertes | arguments + retours + texte GFx | pseudo | non |
+| Chat en partie | arguments (`AddChatMsg`) + texte GFx | pseudo (y compris le nom tapé par d'autres dans un message) | non |
+| Chat du salon | données natives `m_Chat` | **incertain** : couvert seulement si le texte passe par un script | non |
+| Fin de partie | texte GFx | pseudo | non |
+| Amis, recherche, classements, historique, profil consulté | — | **non couvert** en 0.1.0 (`m_Social.m_Players` est une TMap, `UIData_LeaderboardPlayer`, `UIData_SearchListEntry`) | — |
+| Écran de connexion | — | **non couvert, volontairement** (`m_sUserName`) | — |
+| Hors du jeu (overlay Steam, présence Discord, titre de fenêtre) | — | hors de portée de Tempest | — |
+
+**Limite connue, non contournable avec l'API actuelle :** quand le serveur rafraîchit une donnée lue nativement (entrée de groupe, membre de partie), le jeu peut afficher le vrai nom pendant l'image qui précède la réécriture suivante (le mod réécrit à chaque image). Aucun événement Tempest ne signale cette mise à jour ; d'où le conseil « activer avant le live ».
+
+## Règles du masque (`lib/sn_text.lua`)
+- Mot entier, casse ignorée : « Bob » est masqué dans « bob joined » et « BOB », pas dans « Bobby », « xBob », « Bob2 » ni « BobÉ » (un octet ≥ 0x80 compte comme une lettre, pour ne jamais toucher le nom d'un autre joueur).
+- Le tag de clan juste avant le nom (`[TAG] Bob`, `[tag]Bob`) part avec lui ; un tag placé après n'est pas touché.
+- Un texte qui contient déjà le pseudo n'est pas remasqué là où le pseudo se trouve (pseudo « Bob TV » pour le compte « Bob » : jamais « Bob TV TV »).
+- Un nom de compte de moins de 2 caractères n'est jamais cherché dans les textes.
+- Pseudo : 20 caractères au plus, sans caractère de contrôle ni `< > & " ' \ %` (il est écrit tel quel dans les champs HTML du jeu).
+
+## Apprentissage du nom (`lib/sn_game.lua`)
+- **Nom Steam (0.2.0).** Le menu principal affiche le nom de la plateforme (Steam), différent du nom du compte Paladins ; le PRI du salon le contient aussi (relevé de la sonde du 2026-11-30 : `PlayerName` de 11 caractères, ni le compte ni le pseudo). Il est demandé au jeu par `LocalPlayer.GetNickname()` (`pc.Player`, `is_a("Engine.LocalPlayer")`), lecture seule, toutes les 10 s, puis traité comme un nom du compte (masque, copies, retours de fonctions). Jamais « Player », ni un pseudo de la session.
+- Appris **uniquement** depuis les entrées `bIsSelf` des données d'interface. Le PRI n'est réécrit que s'il contient un nom appris là : le stand de tir hébergé en local appelle le joueur « Player », qui ne doit jamais être pris pour le nom du compte.
+- Une valeur égale au pseudo actuel ou à un pseudo utilisé plus tôt dans la session n'est jamais apprise.
+- Mémoire seulement (`shared.streamnick`, garde le nom pendant un rechargement à chaud) ; jamais dans le fichier de réglages, le journal ni une fenêtre (vérifié par les tests et par `check_lua.py`).
+- Les originaux réécrits sont gardés par objet et propriété et remis quand le masquage ou les copies sont coupés, ou avant un changement de pseudo.
+
+## Structure
+```
+Paladins-StreamNickname-8.1\
+├─ src\                        ← ce qui est empaqueté
+│  ├─ manifest.toml            référence de la version
+│  ├─ README.md                texte du Launcher (anglais)
+│  ├─ icon.png                 icône 512 × 512 (dessin original, généré par tests\make_icon.py)
+│  ├─ LICENSE                  licence MIT
+│  └─ scripts\
+│     ├─ main.lua              assemble les modules, file des touches et de la commande, image
+│     └─ lib\
+│        ├─ sn_text.lua        règles du pseudo et masque (Lua pur)
+│        ├─ sn_config.lua      réglages (tempest.config / save_config)
+│        ├─ sn_game.lua        copies du nom dans le jeu : apprentissage, réécriture, restauration
+│        ├─ sn_hooks.lua       hooks de texte (GFx, arguments, retours)
+│        ├─ sn_native.lua      texte poussé par le C++ (3 hooks natifs Win64, seule mémoire brute)
+│        ├─ sn_lang.lua        textes du mod (8 langues)
+│        ├─ sn_fonts.lua       polices Windows des fenêtres (cyrillique, CJK), chargées par tempest.queue
+│        ├─ sn_keys.lua        raccourci d'ouverture : validation, conflits, saisie d'un nouveau raccourci
+│        └─ sn_ui.lua          prise en main et réglages (API ui de Tempest, style de Counter & Shop Helper)
+├─ tests\
+│  ├─ check_lua.py             contrôles statiques
+│  ├─ make_icon.py             dessine src\icon.png (Pillow)
+│  ├─ lua_tests.lua            tests hors jeu (mocks Tempest / ui / objets du jeu)
+│  └─ run_lua_tests.ps1        les lance avec le Lua51.dll du jeu (32 bits)
+├─ dist\                       paquets .tempest générés
+├─ README.md · CHANGELOG.md · DEVELOPPEMENT.md
+└─ check-version.ps1           même MAJOR.MINOR.PATCH partout
+```
+
+## Règles d'API (vérifiées par `check_lua.py`)
+- API Tempest documentée, appelée directement : pas de proxy de `ui`, pas de `pcall` autour d'un appel `ui` / de dessin ni de `tempest.queue`, pas de test d'existence d'une fonction `ui`, pas de repli pour `bit`.
+- Trois `pcall` seulement : l'installation de chaque hook (`sn_hooks.lua`, une native que Tempest refuse lève une erreur ; les autres s'installent quand même et la fenêtre de réglages liste ceux qui manquent), la réécriture dans le hook natif (une erreur ne doit jamais atteindre l'appel du jeu) et l'appel de la copie de chaîne du moteur (les tampons temporaires sont libérés même si elle lève).
+- Pas de vérification défensive inutile : les propriétés parcourues sont des `ObjectProperty` (export `TgClient_ls.txt`), donc `:has` est appelé directement.
+- Aucun chemin Scaleform ni nom d'objet deviné (`check_lua.py` refuse `GetVariableString`, `SetVariableString`, `FindScene`, `find_object`).
+- Local : pas de `http`, pas de FFI, pas d'accès fichier, pas de `dump_sdk`, aucun appel de fonction du jeu qui touche au nom côté serveur. `memory.*` seulement dans `lib/sn_native.lua` (décision de l'utilisateur du 2026-12-05) : un hook sur la méthode d'invocation du film de transition et la copie de chaîne du moteur, rien d'autre. Au rechargement à chaud, l'ancien hook est retiré s'il est encore listé par `memory.hooks()` sur cette adresse.
+- Les rappels de touche et de commande ne font que mettre l'action en file ; elle s'exécute à l'image suivante (fil du jeu).
+- Un handler de hook ne renvoie jamais `false` (aucun appel du jeu n'est annulé).
+
+## Versions (SemVer)
+`MAJOR.MINOR.PATCH`, départ à `0.1.0`. `src/manifest.toml` est la référence ; doivent dire la même chose : `local VERSION` de `main.lua`, la section du haut de `CHANGELOG.md`, la ligne *Current version* de `README.md`, la ligne *Version* et la commande d'empaquetage de ce fichier. Les tests lisent la version dans le manifeste (aucun numéro écrit en dur dans `tests\`). PATCH = correction, MINOR = nouvelle fonction ou réglage (avant 1.0), MAJOR = 1.0.0 puis changements incompatibles.
+
+```powershell
+cd "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1"
+powershell -ExecutionPolicy Bypass -File .\check-version.ps1 0.1.0
+```
+
+## Tests
+```powershell
+cd "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1"
+python -I -B -X utf8 tests\check_lua.py                              # doit finir par « OK »
+powershell -ExecutionPolicy Bypass -File tests\run_lua_tests.ps1     # doit finir par « Lua tests: OK »
+```
+`run_lua_tests.ps1` lance `tests\lua_tests.lua` avec `Binaries\Win32\Lua51.dll` du jeu (autre chemin : `-Dll` ou `PALADINS_LUA51`). Rapport complet : `%TEMP%\streamnick_lua_tests.txt`.
+
+## Empaqueter et signer
+```powershell
+$T = "C:\FiF Project\Tools\TempestStudio\1.0.0-alpha.10"
+$M = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1"
+$K = "$env:USERPROFILE\.tempest-keys\machi-konno-v2"
+$P = "$M\dist\Paladins-StreamNickname-8.1-0.3.3.tempest"
+& "$T\tempest-cli.exe" mod pack   "$M\src" $P --key "$K.key"
+& "$T\tempest-cli.exe" mod verify $P --game-path "C:\Program Files (x86)\Steam\steamapps\common\Paladins"
+```
+
+## À valider en jeu
+1. `%TEMP%\tempest-scripting.log` : `[streamnick] loaded v0.1.0 …`, puis à l'activation `hooks: 13 of 13 active` (sinon une ligne `hook not available: …` par hook refusé) et `account name found (1 this session)` ; **aucune ligne ne doit contenir le nom du compte**.
+2. Premier lancement : la prise en main s'affiche, la souris est libérée à la fermeture.
+3. Menu principal / en-tête de profil, groupe : le pseudo à la place du nom.
+4. Sélection des champions et écran de chargement : le pseudo sur ta carte ; les autres joueurs inchangés.
+5. En partie : `Tab`, barres d'équipe, fil des éliminations, chat (le tien et un message qui cite ton nom).
+6. Fin de partie : tableau des scores.
+7. Désactivation (`Ctrl+Shift+N`) : le vrai nom revient dans les écrans ouverts ; aucune trace après redémarrage du jeu.
+8. Coût : `tempest_perf` (Ctrl+Shift+P) en partie, masquage actif — relever le temps des hooks `GFxObject.SetString`.
+9. Relever chaque écran qui montre encore le vrai nom (capture sans nom visible, ou description) : il passera par une donnée native non couverte.
