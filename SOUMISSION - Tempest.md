@@ -1,4 +1,4 @@
-# Stream Nickname 0.4.3 - textes de soumission Tempest
+# Stream Nickname 0.4.4 - textes de soumission Tempest
 
 Textes prêts à copier-coller (en anglais, langue des modérateurs). Le résumé, les tags et le changelog
 ne sont pas des champs du manifeste : Tempest les prend comme options de `mod publish`. La description
@@ -9,12 +9,12 @@ longue est `src/README.md`, embarquée dans le `.tempest` et affichée par le La
 |---|---|
 | Mod ID | `paladins-streamnickname-81` (ne jamais le changer) |
 | Nom | Stream Nickname |
-| Version | 0.4.3 |
+| Version | 0.4.4 |
 | Auteur | Machi Konno (lien : `Discord: machi.konno`) |
 | Dépendance | `tempest-scripting>=1.1.0` |
 | Compatibilité | patch `8.1` (build 8.1.5839.0) |
 | Licence | MIT + clause d'usage (vie privée uniquement, ni triche ni usage illégal) (`src/LICENSE`) |
-| Paquet | `dist\Paladins-StreamNickname-8.1-0.4.3.tempest`, signé `machi-konno-v2` (`80AD2C078946FE3019DB48BCE76DD8DAD1490829`) |
+| Paquet | `dist\Paladins-StreamNickname-8.1-0.4.4.tempest`, signé `machi-konno-v2` (`80AD2C078946FE3019DB48BCE76DD8DAD1490829`) |
 
 ## Résumé (`--summary`, une ligne)
 ```
@@ -34,13 +34,13 @@ First public version: local nickname on your own screen (menus, party, champion 
 ## Commande de publication (à lancer par toi, après validation)
 ```powershell
 $C = "C:\FiF Project\Tools\TempestStudio\1.0.0-alpha.10\tempest-cli.exe"
-$P = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1\dist\Paladins-StreamNickname-8.1-0.4.3.tempest"
+$P = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1\dist\Paladins-StreamNickname-8.1-0.4.4.tempest"
 & $C mod publish $P --patch 8.1 --summary "Shows a nickname instead of your account and Steam name on your own screen only, for streams and screen shares. Local and visual, toggle any time. 8 languages." --tags "ui,streaming,privacy,quality-of-life" --changelog "First public version: local nickname on your own screen (menus, party, champion select, loading screen, scoreboard, chat, kill feed), 8 languages."
 ```
 
 ## Message aux modérateurs
 ```
-Hi! Submitting Stream Nickname 0.4.3 (paladins-streamnickname-81), by Machi Konno (Discord: machi.konno).
+Hi! Submitting Stream Nickname 0.4.4 (paladins-streamnickname-81), by Machi Konno (Discord: machi.konno).
 
 What it does
 - Shows a nickname of the user's choice instead of their account name and Steam name, on their own screen only. Meant for streamers and Discord screen shares. It can be turned on or off at any time (Ctrl+Shift+N by default, changeable in the window, or the console command "streamnick").
@@ -74,6 +74,7 @@ Changes after the 0.4.1 profile (cinnamonBE's advice: rewrite after the events, 
 - Match ID: the GFx object that showed it is remembered (memory only); turning the option off and on mid-match hides it again at once on that object, then 4 checks a second while the option is on (no per-frame work).
 - Checked with the Tempest profiler (Ctrl+Shift+P) in the main menu, champion select and in a match with Tab open and closed.
 - 0.4.3: in a match only the native SetText hook stays (the scoreboard sets its texts every frame with Tab open); the match ID label is read with lang.find in the engine's language (GetLanguage), then INT.
+- 0.4.4: the native SetText hook skips, before any other work, a text shorter than the user's name or the match ID label plus 6 digits (the scoreboard sets its short cells every frame with Tab open).
 
 License: MIT with an acceptable-use clause (privacy only; no cheating, exploits, ban evasion, harassment, impersonation or illegal use). Thanks for reviewing!
 ```

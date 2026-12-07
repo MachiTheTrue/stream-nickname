@@ -7,7 +7,8 @@
 -- length. A fake number is never shown: it could be the ID of a real match of other players.
 --
 -- A number seen after the label is remembered for the session (memory only, never written to the
--- settings file or the log), so the same number shown alone on another screen is hidden too.
+-- settings file or the log), so the same number shown alone on another screen is hidden too (by the
+-- event hooks; the native hooks skip texts shorter than a label and MIN_DIGITS digits, see main.lua).
 
 local M = {}
 

@@ -7,7 +7,7 @@
 
 > 🇫🇷 **En français :** le mod est traduit en jeu (8 langues, dont le français). Les notes techniques, l'audit des écrans et les limites sont en français dans [DEVELOPPEMENT.md](DEVELOPPEMENT.md).
 
-- **Current version:** 0.4.3
+- **Current version:** 0.4.4
 
 ## Overview
 Stream Nickname shows a nickname of your choice **instead of your account name and your Steam name, on your own screen only**. It is made for streams (Twitch, Kick…) and Discord screen shares.
@@ -81,7 +81,7 @@ Stream Nickname is made **only to protect your privacy and anonymity** (for exam
 ## Performance
 The text hooks see every text the game's interface sets, so they are kept as cheap as possible:
 - a text seen before (the same scoreboard row or menu label, set again every frame) costs one table lookup: each result is cached, and the cache is cleared when the names, the nickname or an option change;
-- with nothing to mask the hooks return at once, and the native hooks skip a text too short to hold your name or a match ID before reading it;
+- with nothing to mask the hooks return at once, and the native hooks skip a text too short to hold your name or a match ID (its label plus 6 digits) before reading it, so the scoreboard's short cells cost almost nothing;
 - only the hooks the current screen needs are installed: in a match (where the scoreboard sets its texts every frame), only one native hook stays, the one that hides the match ID; the menu and loading-card native hooks come back before the next match;
 - the chat is reread right after a new line arrives (the game's `AddChatMsg` event), with a safety pass every 2 seconds; only the newest lines are read, so a long chat costs the same as a short one;
 - the game's copies of your name are rewritten at most 4 times per second, not every frame (the game fills them natively, with no event to hook);

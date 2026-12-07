@@ -17,7 +17,7 @@
 -- The account name and the platform (Steam) name are kept in memory for the session, never written
 -- to a file, the log or the mod's windows.
 
-local VERSION = "0.4.3"
+local VERSION = "0.4.4"
 local AUTHOR, DISCORD = "Machi Konno", "machi.konno"
 local COMMAND = "streamnick"
 local PLATFORM_EVERY = 10   -- seconds between two asks of the platform (Steam) name
@@ -158,13 +158,17 @@ local function refresh_ids()
 end
 
 -- The shortest text, in UTF-16 characters, that can hold something to mask: the native hooks do not
--- read shorter ones (math.huge: nothing to mask, every call returns at once).
+-- read shorter ones (math.huge: nothing to mask, every call returns at once). A name counts its own
+-- length; a match ID needs its label and at least MIN_DIGITS digits ("Match ID: 123456" = 15). With
+-- Tab open the scoreboard sets its short cells (kills, damage...) every frame: they are skipped.
 local function min_units()
 	local min = math.huge
 	if A.m then
 		for _, name in ipairs(S.names) do min = math.min(min, math.max(Native.units(name), Text.MIN_REAL)) end
 	end
-	if cfg.match_id then min = math.min(min, MatchId.MIN_DIGITS) end
+	if cfg.match_id then
+		for _, label in ipairs(MatchId.labels) do min = math.min(min, Native.units(label) + MatchId.MIN_DIGITS) end
+	end
 	return min
 end
 

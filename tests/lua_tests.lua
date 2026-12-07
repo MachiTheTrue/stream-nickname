@@ -1460,6 +1460,28 @@ do
 	eq(scoreboard("Match ID: 879551089"), "Match ID: *********", "English label still known")
 	eq(match.pri.PlayerName, "Nick", "the scoreboard names come from the rewritten player info")
 
+	-- the length guard (Tab open: the scoreboard sets its cells every frame): short texts are not read
+	local Native = require("lib.sn_native")
+	local SN = shared.streamnick
+	eq(SN.native.min_units, Native.units(REAL), "names on: the guard is the account name's length")
+	local reads, read_wstr = 0, memory.read_wstr
+	memory.read_wstr = function(x) reads = reads + 1 return read_wstr(x) end
+	scoreboard("12")
+	scoreboard("45 678")
+	eq(reads, 0, "short scoreboard cells (kills, damage) are not read")
+	eq(scoreboard(REAL), "Nick", "a name as long as the guard is still masked")
+	CMDS.streamnick(PC, "off", { "off" })
+	draw()
+	eq(SN.native.min_units, Native.units("match id:") + 6, "match ID only: the shortest label + 6 digits (15)")
+	reads = 0
+	eq(scoreboard("Gold 123456789"), "Gold 123456789", "a 14-character text: left alone")
+	eq(reads, 0, "and not read")
+	eq(scoreboard("ID partie\194\160: 879551089"), "ID partie\194\160: *********", "the match ID still hidden")
+	eq(reads, 1, "only the match ID text is read")
+	memory.read_wstr = read_wstr
+	CMDS.streamnick(PC, "on", { "on" })
+	draw()
+
 	CONFIG_FILE, PC, LANG_CODE = saved_cfg, saved_pc, "INT"
 end
 

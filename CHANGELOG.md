@@ -4,6 +4,14 @@ Target game build: **8.1.5839.0** (Wekono's Wake Hotfix 1). Author: **Machi Konn
 
 One `## X.Y.Z — YYYY-MM-DD` section per version, newest first. Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`); `src/manifest.toml` is the reference and `check-version.ps1` checks that every file says the same.
 
+## 0.4.4 — 2026-12-07
+Cheaper native hook with the scoreboard open (Tab).
+
+- **Length guard:** with Tab open the scoreboard sets every cell through `UGFxObject::SetText` each frame (about 7,600 calls a second, measured in 0.4.3). A text shorter than what can be masked is now skipped before it is read. For a name, that is the name's own length. For the match ID, it is the shortest label from the game's localization plus 6 digits (`Match ID: 123456` = 15 characters), instead of 6. Short cells (kills, damage, timers) are no longer read.
+- **Earlier exit:** that length check now runs first in the hook, before the protected call and the rewrite. A skipped call costs two memory reads.
+- The number of calls (`calls/s` in the profiler) is the game's own: it stays while the hook is installed. Removing the hook while Tab is open would show the match ID for a moment.
+- **Tests:** short scoreboard cells are not read, a name as long as the guard and the match ID are still masked. **Tests:** 2956 checks.
+
 ## 0.4.3 — 2026-12-07
 The match ID is hidden in every game language, and fewer native hooks in a match.
 

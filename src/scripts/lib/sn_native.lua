@@ -129,10 +129,20 @@ function N.rewrite(st, target, mask, this, a, b)
 	return target == "SET_TEXT" and "SetText" or "SetString"
 end
 
+-- true when the call has nothing worth reading: nothing to mask, or (SetText / SetString) a text
+-- shorter than st.min_units. Checked before anything else, as the hook runs thousands of times a
+-- second with the scoreboard open.
+local function skip(st, target, a, b)
+	if st.min_units == math.huge then return true end
+	if target == "INVOKE" then return false end
+	local text = target == "SET_TEXT" and a or b
+	return not memory.readable(text, 16) or memory.read_i32(text + 8) - 1 < st.min_units
+end
+
 local function install(st, target)
 	local mask, log = st.mask, st.log
 	local ok, id = pcall(memory.hook, st.fn[target], function(_, this, a, b)
-		if st.min_units == math.huge then return end
+		if skip(st, target, a, b) then return end
 		local done, r = pcall(N.rewrite, st, target, mask, this, a, b)
 		if not done then
 			st.errors = st.errors + 1

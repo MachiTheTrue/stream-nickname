@@ -1,7 +1,7 @@
 [mod]
 id = "paladins-streamnickname-81"
 name = "Stream Nickname"
-version = "0.4.3"
+version = "0.4.4"
 icon = "icon.png"
 readme = "README.md"
 dependencies = [

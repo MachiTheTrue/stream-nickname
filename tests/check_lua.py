@@ -331,7 +331,7 @@ for want, what in (
     if not re.search(want, main):
         err(what + " manquant")
 nat = FILES.get("lib/sn_native.lua", "")
-if "if st.min_units == math.huge then return end" not in nat or "num - 1 < (min or 1)" not in nat:
+if "if skip(st, target, a, b) then return end" not in nat or "num - 1 < (min or 1)" not in nat:
     err("lib/sn_native.lua : filtre de longueur avant lecture du texte manquant")
 # Tempest review (2026-12-07, profiler in a match): polling a few times a second at most, event hooks
 # rather than polling, only the hooks the screen needs, the match ID hidden again after a switch.

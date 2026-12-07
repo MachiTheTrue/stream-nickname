@@ -6,11 +6,11 @@ Notes techniques : audit des écrans, architecture, limites, tests et validation
 |---|---|
 | Nom affiché | **Stream Nickname** (commande `streamnick`, préfixe de log `[streamnick]`) |
 | id | `paladins-streamnickname-81` |
-| Version | 0.4.3 (voir [CHANGELOG.md](CHANGELOG.md)) |
+| Version | 0.4.4 (voir [CHANGELOG.md](CHANGELOG.md)) |
 | Auteur | Machi Konno (Discord : machi.konno) |
 | Type | Mod Lua, dépend de `tempest-scripting>=1.1.0` |
 | Portée | **une seule fonction** : le nom du compte du joueur local remplacé par un pseudo sur l'écran de ce PC |
-| État | `check_lua.py` OK, `run_lua_tests.ps1` 2942/2942 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Non vérifié en jeu** : voir [À valider en jeu](#à-valider-en-jeu) |
+| État | `check_lua.py` OK, `run_lua_tests.ps1` 2956/2956 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Non vérifié en jeu** : voir [À valider en jeu](#à-valider-en-jeu) |
 
 ## Audit (build 8.1.5839.0)
 Sources : `types/tempest.d.lua` (Tempest Scripting 1.1.0), chaînes de `Tempest.Scripting32.dll`, listes d'exports `Work\Extracted\8.1.5839.0\upk\*_ls.txt` et `upk ls` de `GFxUI.upk` (lecture seule).
@@ -150,7 +150,7 @@ powershell -ExecutionPolicy Bypass -File tests\run_lua_tests.ps1     # doit fini
 $T = "C:\FiF Project\Tools\TempestStudio\1.0.0-alpha.10"
 $M = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1"
 $K = "$env:USERPROFILE\.tempest-keys\machi-konno-v2"
-$P = "$M\dist\Paladins-StreamNickname-8.1-0.4.3.tempest"
+$P = "$M\dist\Paladins-StreamNickname-8.1-0.4.4.tempest"
 & "$T\tempest-cli.exe" mod pack   "$M\src" $P --key "$K.key"
 & "$T\tempest-cli.exe" mod verify $P --game-path "C:\Program Files (x86)\Steam\steamapps\common\Paladins"
 ```
@@ -176,6 +176,13 @@ Relevés de l'utilisateur (Ctrl+Shift+P, sans Reset entre les états) : menu ~0,
 Relevés (tout coché / tout décoché) : menu 0,196 / 0,095 ms ; sélection 0,179 / 0,092 ms ; partie Tab fermé 0,197 / 0,099 ms ; **partie Tab ouvert 0,575 ms (3,5 %, ~1648 appels/s), deux hooks d'adresse à ~8400 et ~7700 appels/s**, et l'ID **toujours visible** (`879551089`).
 - **Cause de l'ID visible** (trouvée dans `Paladins.exe`, lecture seule) : le tableau des scores cherche le champ `MatchIDTF`, formate le message 804888 (`PALADINS_MATCH_ID`) dans la langue du jeu, puis passe par un utilitaire (RVA `0xc36680`) qui appelle `UGFxObject::SetText` (`0xc342a0`, accroché) sur le champ texte `tf`. Le hook voyait donc bien le texte, mais le libellé était lu par `lang.find` dans la langue **par défaut de Tempest** (argument `-language=`, sinon INT) : en français, « ID partie : … » ne correspondait à rien. Correctif : `MatchId.setup(lang.find, { L.game_code(), "INT" })`, langue du moteur (`GetLanguage`). Probablement déjà la vraie cause du « bug de bascule » de la 0.4.1.
 - **Coût Tab ouvert** : le tableau remet tous ses textes à chaque image (~140 appels par image et par hook). En partie, seul `SetText` natif reste (l'ID) ; `SetString` et `INVOKE` seulement dans les menus avec le masquage des noms.
+
+### Mesure de la 0.4.3 et correctif 0.4.4 (2026-12-07)
+0.4.3 en jeu : ID masqué en français (log `match ID label: from the game's localization, FRA`). Tab fermé ~0,12–0,14 ms/frame (~190–270 appels/s) ; **Tab ouvert ~0,259 ms/frame (1,6 %, ~7650 appels/s)**, dont le hook d'adresse `SetText` ~0,152 ms (~7590 appels/s).
+- Les appels sont ceux du jeu (le tableau remet chaque case à chaque image) : on ne peut les réduire qu'en retirant le hook, ce qui laisserait l'ID apparaître entre deux passes. On réduit le coût **par appel** :
+  - filtre de longueur : nom = sa longueur ; ID = plus court libellé de la localisation + `MIN_DIGITS` (15 en anglais, 17 en français) au lieu de 6 ;
+  - `skip()` en tête du hook natif, avant `pcall` : un appel ignoré = `memory.readable` + `memory.read_i32`.
+- Conséquence : un ID mémorisé affiché **seul** (sans libellé) dans un texte natif de moins de 15 caractères n'est plus masqué par le hook natif (les hooks d'événement le masquent toujours).
 
 ## Règle permanente pour TOUS les mods Tempest / Paladins (2026-12-07)
 1. **Documentation officielle d'abord** : relire https://docs.lowrezstudio.com/ et https://docs.lowrezstudio.com/mods/introduction (et les pages API utiles : `lua/api/tempest`, `lua/concepts`, `lua/api/memory`, `lua/limitations`) avant de coder. La doc ne décrit pas le profileur ni de critères de performance : la revue les applique quand même.
