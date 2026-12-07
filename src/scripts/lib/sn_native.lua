@@ -15,6 +15,11 @@
 --   FSTRING_ASSIGN RVA 0x28e860   FString& FString::operator=(const FString&)
 --   ASValue: 0x20 bytes; Type byte at +0 (4 = string), FString at +0x10 (Data, Num, Max)
 -- Every signature must match exactly once, or no hook is installed (logged, the rest of the mod runs).
+--
+-- Cost: every call of a hooked function is a round trip through Lua, and in a match the HUD calls
+-- them often. So only the functions the screen needs are hooked (N.want: main.lua drops INVOKE, the
+-- loading card, once the match has started), a call returns at once while there is nothing to mask
+-- (N.tune), and a text too short to hold what is masked is skipped before its characters are read.
 
 local N = {}
 
@@ -37,9 +42,10 @@ N.MAX_CHARS = 1024
 -- characters (it cannot hold a masked name or a match ID) is never read.
 local function fstring(addr, min)
 	if not memory.readable(addr, 16) then return nil end
-	local data, num = memory.read_ptr(addr), memory.read_i32(addr + 8)
-	if data == 0 or num < 2 or num > N.MAX_CHARS or num - 1 < (min or 1) then return nil end
-	if not memory.readable(data, num * 2) then return nil end
+	local num = memory.read_i32(addr + 8)
+	if num < 2 or num > N.MAX_CHARS or num - 1 < (min or 1) then return nil end
+	local data = memory.read_ptr(addr)
+	if data == 0 or not memory.readable(data, num * 2) then return nil end
 	-- the text ends at its NUL; num * 2 covers `max` read as characters or as bytes
 	return memory.read_wstr(data, num * 2)
 end
@@ -87,67 +93,92 @@ local function invoke_texts(args)
 	return out
 end
 
--- Each hooked function: its argument count and where its text is. `label` names the call in the log
--- (for an invoke, the ActionScript method; never a player name).
+-- Each hooked function: its argument count. SET_TEXT and SET_STRING set the text of one GFx object
+-- (`this`): when that text held the match ID, st.on_id learns which object shows it.
 N.TARGETS = {
-	SET_TEXT = { args = 2, texts = function(_, text) return { text }, "SetText" end },
-	SET_STRING = { args = 3, texts = function(_, _, s) return { s }, "SetString" end },
-	INVOKE = { args = 3, texts = function(_, method, args) return invoke_texts(args), fstring(method) or "invoke" end },
+	SET_TEXT = { args = 2 },
+	SET_STRING = { args = 3 },
+	INVOKE = { args = 3 },
 }
 
--- One call of a hooked function: rewrites each text that holds a masked name. Returns the label when
--- a text was rewritten. st.min_units (see N.tune) skips every call at once while there is nothing to
--- mask, and every text too short to hold what is masked, before its characters are read.
-function N.rewrite(st, target, mask, ...)
-	if st.min_units == math.huge then return nil end
-	local texts, label = N.TARGETS[target].texts(...)
-	local hit = nil
-	for _, addr in ipairs(texts) do
-		local text = fstring(addr, st.min_units)
-		if text then
-			local masked, changed = mask(text)
-			if changed then
-				assign(st.fn.FSTRING_ASSIGN, addr, masked)
-				st.rewritten = st.rewritten + 1
-				hit = label
-			end
-		end
-	end
-	return hit
+-- The FString at `addr` masked in place. Returns the original and the masked text, and the match ID
+-- flag, when it changed.
+local function rewrite_at(st, mask, addr)
+	local text = fstring(addr, st.min_units)
+	if not text then return nil end
+	local masked, changed, id = mask(text)
+	if not changed then return nil end
+	assign(st.fn.FSTRING_ASSIGN, addr, masked)
+	st.rewritten = st.rewritten + 1
+	return text, masked, id
 end
 
--- Install the hooks; `mask(s)` -> masked, changed; `log(fmt, ...)`. Returns the state for disable(),
--- or nil and the reason.
-function N.enable(mask, log)
+-- One call of a hooked function: rewrites each text that holds something masked. Returns a label
+-- for the log when a text was rewritten (for an invoke, the ActionScript method; never a player name).
+function N.rewrite(st, target, mask, this, a, b)
+	if target == "INVOKE" then
+		local hit = false
+		for _, addr in ipairs(invoke_texts(b)) do
+			if rewrite_at(st, mask, addr) then hit = true end
+		end
+		return hit and (fstring(a) or "invoke") or nil
+	end
+	local raw, masked, id = rewrite_at(st, mask, target == "SET_TEXT" and a or b)
+	if not raw then return nil end
+	if id and st.on_id then st.on_id(this, target == "SET_STRING" and fstring(a) or nil, raw, masked) end
+	return target == "SET_TEXT" and "SetText" or "SetString"
+end
+
+local function install(st, target)
+	local mask, log = st.mask, st.log
+	local ok, id = pcall(memory.hook, st.fn[target], function(_, this, a, b)
+		if st.min_units == math.huge then return end
+		local done, r = pcall(N.rewrite, st, target, mask, this, a, b)
+		if not done then
+			st.errors = st.errors + 1
+			if st.errors == 1 then log("native text: %s", tostring(r)) end
+		elseif r and not st.seen[r] then
+			st.seen[r] = true   -- once per call kind, so a text redrawn every frame does not flood the log
+			log("native text: name rewritten (%s)", r)
+		end
+	end, { args = N.TARGETS[target].args })
+	if ok then st.ids[target] = id end
+	return ok, id
+end
+
+-- Find the functions and hook the `targets` (a set of N.TARGETS names; nil: all). `mask(s)` ->
+-- masked, changed, id; `log(fmt, ...)`; `on_id(this, member, raw, shown)` or nil. Returns the state
+-- for want(), tune() and disable(), or nil and the reason (then nothing stays hooked).
+function N.enable(mask, log, on_id, targets)
 	if tempest.status().arch ~= "x64" then return nil, "Win64 client only" end
-	local st = { fn = {}, ids = {}, seen = {}, rewritten = 0, errors = 0, min_units = math.huge }
+	local st = { fn = {}, ids = {}, seen = {}, rewritten = 0, errors = 0, min_units = math.huge,
+		mask = mask, log = log, on_id = on_id }
 	for name, sig in pairs(N.SIGS) do
 		local hits = memory.scan(sig, 2)
 		if #hits ~= 1 then return nil, string.format("signature %s matched %d times", name, #hits) end
 		st.fn[name] = hits[1]
 	end
-	local function handler(target)
-		return function(_, ...)
-			local ok, r = pcall(N.rewrite, st, target, mask, ...)
-			if not ok then
-				st.errors = st.errors + 1
-				if st.errors == 1 then log("native text: %s", tostring(r)) end
-			elseif r and not st.seen[r] then
-				st.seen[r] = true   -- once per call kind, so a text redrawn every frame does not flood the log
-				log("native text: name rewritten (%s)", r)
-			end
-		end
-	end
-	for target, t in pairs(N.TARGETS) do
-		-- all or nothing: a hook Tempest refuses removes the ones already installed
-		local ok, id = pcall(memory.hook, st.fn[target], handler(target), { args = t.args })
-		if not ok then
-			N.disable(st)
-			return nil, string.format("hook %s refused (%s)", target, tostring(id))
-		end
-		st.ids[target] = id
+	local ok, why = N.want(st, targets)
+	if not ok then
+		N.disable(st)
+		return nil, why
 	end
 	return st
+end
+
+-- Hook the `targets` (nil: all) and unhook the others. A hook Tempest refuses: nil and the reason.
+function N.want(st, targets)
+	for target in pairs(N.TARGETS) do
+		local on = targets == nil or targets[target] == true
+		if on and not st.ids[target] then
+			local ok, why = install(st, target)
+			if not ok then return nil, string.format("hook %s refused (%s)", target, tostring(why)) end
+		elseif not on and st.ids[target] then
+			memory.unhook(st.ids[target])
+			st.ids[target] = nil
+		end
+	end
+	return true
 end
 
 -- The shortest text worth reading, in characters: math.huge while there is nothing to mask.

@@ -17,15 +17,17 @@
 -- The account name and the platform (Steam) name are kept in memory for the session, never written
 -- to a file, the log or the mod's windows.
 
-local VERSION = "0.4.1"
+local VERSION = "0.4.2"
 local AUTHOR, DISCORD = "Machi Konno", "machi.konno"
 local COMMAND = "streamnick"
 local PLATFORM_EVERY = 10   -- seconds between two asks of the platform (Steam) name
 local PLATFORM_FIRST = 1    -- until it is found: the menus written before it would keep it
-local CHAT_EVERY = 0.25     -- seconds between two passes over the newest chat lines kept by the UI data
+local CHAT_EVERY = 2        -- seconds between two safety passes over the newest chat lines; a new chat
+                            -- line (AddChatMsg) brings the next pass forward to the next 0.25 s
 local CHAT_TAIL = 10        -- chat lines read per channel in those passes (new lines come last)
-local COPIES_EVERY = 0.25   -- seconds between two passes over the game's copies of the name
+local COPIES_EVERY = 0.25   -- seconds between two passes (4 a second at most, never every frame)
 local CACHE_MAX = 256       -- texts whose masked result is remembered (the UI sets the same texts again and again)
+local ID_SPOTS = 4          -- GFx objects remembered as showing the match ID (the scoreboard's label)
 
 local Text = require("lib.sn_text")
 local Config = require("lib.sn_config")
@@ -50,8 +52,9 @@ S.retired = S.retired or {} -- nicknames used earlier this session: never taken 
 S.orig = S.orig or {}       -- originals of the rewritten game copies, by object and property
 S.fonts = S.fonts or {}     -- the windows' font sets (lib/sn_fonts.lua), kept so a reload reuses them
 S.match_ids = S.match_ids or {} -- match IDs seen on screen this session (memory only, never logged)
+S.id_spots = S.id_spots or {}   -- the GFx objects showing a match ID in this world (memory only, see note_id)
 -- What the text hooks and the frame cost, counted for this run (tests; the Tempest profiler times it).
-S.perf = { masks = 0, cache_hits = 0, copy_passes = 0, chat_lines = 0 }
+S.perf = { masks = 0, cache_hits = 0, copy_passes = 0, chat_passes = 0, chat_lines = 0, id_checks = 0 }
 if S.captured then
 	ui.capture(false)
 	S.captured = false
@@ -60,7 +63,7 @@ end
 local cfg = Config.read()
 local A = { cfg = cfg, S = S, view = nil, draft = cfg.nickname, shown = 0, hooks = nil, m = nil,
 	command = COMMAND, queue = {}, version = VERSION, author = AUTHOR, discord = DISCORD,
-	game_language = "en", fonts = nil, cache = {}, cached = 0, active = false, next_pass = 0 }
+	game_language = "en", fonts = nil, cache = {}, cache_id = {}, cached = 0, active = false, next_pass = 0 }
 
 -- The match ID label, in the game's language, from the game's own localization.
 local id_label = MatchId.setup(lang.find)
@@ -73,34 +76,84 @@ end
 -- The UI sets the same texts again and again (a scoreboard row, a menu label every frame), so each
 -- result is remembered: a text seen before costs one table lookup. The cache is emptied whenever the
 -- result could change (names, nickname, option, a new match ID) and when it grows past CACHE_MAX.
+-- Results: the text, whether it changed, whether a match ID was hidden in it.
 local function compute(s)
 	local out, changed = Text.mask(s, A.m)
 	if cfg.match_id then
 		local hidden, id_changed = MatchId.mask(out, S.match_ids)
-		if id_changed then return hidden, true end
+		if id_changed then return hidden, true, true end
 	end
-	return out, changed
+	return out, changed, false
 end
 
 local function forget()
-	A.cache, A.cached = {}, 0
+	A.cache, A.cache_id, A.cached = {}, {}, 0
 end
 
 local function mask(s)
-	if not A.active or type(s) ~= "string" then return s, false end
+	if not A.active or type(s) ~= "string" then return s, false, false end
 	local hit = A.cache[s]
 	if hit ~= nil then
 		S.perf.cache_hits = S.perf.cache_hits + 1
-		if hit then return hit, true end
-		return s, false
+		if hit then return hit, true, A.cache_id[s] == true end
+		return s, false, false
 	end
 	S.perf.masks = S.perf.masks + 1
 	local ids = #S.match_ids
-	local out, changed = compute(s)
+	local out, changed, id = compute(s)
 	if #S.match_ids ~= ids or A.cached >= CACHE_MAX then forget() end   -- a new ID changes other results
 	A.cache[s] = changed and out or false
+	A.cache_id[s] = id or nil
 	A.cached = A.cached + 1
-	return out, changed
+	return out, changed, id
+end
+
+-- The scoreboard's match ID label is set by the game's C++ code at its own moments (when the
+-- scoreboard is built or updated), not each time Tab opens it. A text hook only sees those moments:
+-- after the option was off and comes back on, the label already on screen would keep the number.
+-- So the hooks tell which GFx object showed a match ID (note_id); whenever a switch changes, and four
+-- times a second while the option is on, refresh_ids hides it again on that object, or puts the
+-- number back once the option is off. Memory only: the number is never logged or written.
+local function note_id(ptr, member, raw, shown)
+	for _, spot in ipairs(S.id_spots) do
+		if spot.ptr == ptr and spot.member == member then
+			spot.raw, spot.shown = raw, shown
+			return
+		end
+	end
+	if #S.id_spots >= ID_SPOTS then table.remove(S.id_spots, 1) end
+	S.id_spots[#S.id_spots + 1] = { ptr = ptr, member = member, raw = raw, shown = shown }
+end
+
+local function spot_text(o, member)
+	if member then return o:GetString(member) end
+	return o:GetText()
+end
+
+local function set_spot(o, member, s)
+	if member then o:SetString(member, s) else o:SetText(s) end
+end
+
+local function refresh_ids()
+	S.perf.id_checks = S.perf.id_checks + 1
+	local keep = {}
+	for _, spot in ipairs(S.id_spots) do
+		local o = tempest.object(spot.ptr)
+		if o and o:is_a("GFxUI.GFxObject") then
+			keep[#keep + 1] = spot
+			local now = spot_text(o, spot.member)
+			if cfg.match_id then
+				local out, _, id = mask(now)
+				if id then
+					spot.raw, spot.shown = now, out
+					set_spot(o, spot.member, out)
+				end
+			elseif now == spot.shown then
+				set_spot(o, spot.member, spot.raw)
+			end
+		end
+	end
+	S.id_spots = keep
 end
 
 -- The shortest text, in UTF-16 characters, that can hold something to mask: the native hooks do not
@@ -114,16 +167,19 @@ local function min_units()
 	return min
 end
 
+local sync_hooks
+
 local function retune()
 	forget()
 	A.active = A.m ~= nil or cfg.match_id
-	Native.tune(S.native, min_units())
+	A.ids_due = true    -- the next pass hides (or shows) the match ID again where it is on screen
+	A.next_pass = 0
+	sync_hooks()
 end
 
 function A.rebuild()
 	A.m = cfg.enabled and Text.context(S.names, cfg.nickname, S.tag) or nil
 	A.chat_all = true   -- the next chat pass reads every line once
-	A.next_pass = 0     -- and the next frame rewrites the copies at once
 	retune()
 end
 
@@ -136,34 +192,47 @@ local function restore_copies(nick)
 	A.shown = 0
 end
 
--- The native text hooks go with the game copies switch. Their state lives in `shared`, so a hot
--- reload removes the previous ones before installing its own.
-local function native_on()
-	if S.native then return end
-	local st, why = Native.enable(mask, log)
-	S.native = st
-	Native.tune(st, min_units())
-	log("native text: %s", st and "hooks active" or ("not available, " .. tostring(why)))
+-- A new chat line: the chat copies are reread at the next pass instead of waiting for CHAT_EVERY.
+local function on_chat()
+	A.chat_due = true
 end
 
 local function native_off()
 	Native.disable(S.native)
 	S.native = nil
 end
-native_off()
+native_off()   -- a hot reload: the previous run's native hooks are removed before new ones are set
 
-local function hooks_on()
-	if A.hooks then return end
-	A.hooks = Hooks.enable(mask)
-	for _, f in ipairs(A.hooks.failed) do log("hook not available: %s (%s)", f.spec, f.why) end
-	log("hooks: %d of %d active", #A.hooks.ids, A.hooks.total)
-	if cfg.game_copies then native_on() end
-end
-
-local function hooks_off()
-	Hooks.disable(A.hooks)
-	A.hooks = nil
-	native_off()
+-- Only the hooks the switches and the screen need (each call of a hook costs a round trip through Lua):
+--   names (masking on): every event hook; with the game copies, the native SetText / SetString, and
+--     INVOKE (the 5v5 loading card) until the match starts.
+--   match ID: the GFx text event hooks and the native SetText / SetString (the scoreboard is C++).
+function sync_hooks()
+	local names, ids = cfg.enabled, cfg.match_id
+	if A.hooks and (not (names or ids) or A.hooks.names ~= names) then
+		Hooks.disable(A.hooks)
+		A.hooks = nil
+	end
+	if (names or ids) and not A.hooks then
+		A.hooks = Hooks.enable({ mask = mask, on_id = note_id, on_chat = on_chat, names = names })
+		for _, f in ipairs(A.hooks.failed) do log("hook not available: %s (%s)", f.spec, f.why) end
+		log("hooks: %d of %d active", #A.hooks.ids, A.hooks.total)
+	end
+	local copies = names and cfg.game_copies
+	if not (copies or ids) then
+		native_off()
+		return
+	end
+	local want = { SET_TEXT = true, SET_STRING = true, INVOKE = (copies and not S.in_match) or nil }
+	if S.native then
+		local ok, why = Native.want(S.native, want)
+		if not ok then log("native text: %s", why) end
+	else
+		local st, why = Native.enable(mask, log, note_id, want)
+		S.native = st
+		log("native text: %s", st and "hooks active" or ("not available, " .. tostring(why)))
+	end
+	Native.tune(S.native, min_units())
 end
 
 function A.open(view)
@@ -191,7 +260,6 @@ function A.set_enabled(on)
 	if not on then restore_copies(cfg.nickname) end
 	cfg.enabled = on
 	save()
-	if on then hooks_on() else hooks_off() end
 	A.rebuild()
 	tempest.toast(on and L.t("toast_on", cfg.nickname) or L.t("toast_off"))
 end
@@ -217,9 +285,7 @@ function A.set_game_copies(on)
 	cfg.game_copies = on
 	save()
 	A.chat_all = on   -- copies back on: the next chat pass reads every line once
-	if cfg.enabled then
-		if on then native_on() else native_off() end
-	end
+	sync_hooks()
 end
 
 function A.set_match_id(on)
@@ -278,37 +344,56 @@ tempest.command(COMMAND, function(_, rest)
 	end)
 end, "Stream Nickname: settings window; '" .. COMMAND .. " on' / '" .. COMMAND .. " off'")
 
--- One pass over the game's copies of the name: learn, then rewrite. Every COPIES_EVERY seconds, not
--- every frame: the game writes these copies when a screen is built, not continuously.
-local function copies_pass(t)
-	local pc = tempest.local_player()
-	if pc then
-		S.perf.copy_passes = S.perf.copy_passes + 1
-		local slots, pri = Game.slots(pc)
-		-- the platform (Steam) name: asked every second until found, then every PLATFORM_EVERY seconds
-		local platform
-		if t >= (A.platform_next or 0) then
-			A.platform_next = t + (S.platform_seen and PLATFORM_EVERY or PLATFORM_FIRST)
-			platform = Game.platform_name(pc)
-		end
-		local had_platform = S.platform_seen
-		if Game.learn(slots, pri, S, cfg.nickname, platform) then
-			A.rebuild()
-			if S.platform_seen and not had_platform then
-				log("platform (Steam) name found (%d name(s) masked this session)", #S.names)
-			else
-				log("account name found (%d name(s) masked this session)", #S.names)
-			end
-		end
-		A.shown = (cfg.game_copies and A.m) and Game.apply(slots, S, A.m, cfg.nickname) or 0
-		if cfg.game_copies and A.m and t >= (A.chat_next or 0) then
-			A.chat_next = t + CHAT_EVERY
-			local chat = Game.chat_slots(pc, (not A.chat_all) and CHAT_TAIL or nil)
-			A.chat_all = false
-			S.perf.chat_lines = S.perf.chat_lines + #chat
-			Game.apply(chat, S, A.m, cfg.nickname)
+-- One pass over the game's copies of the name: learn, then rewrite. The game writes these copies when
+-- a screen is built (natively: no script event to hook), so they are polled, 4 times a second at most.
+local function copies_pass(pc, t)
+	S.perf.copy_passes = S.perf.copy_passes + 1
+	local slots, pri = Game.slots(pc)
+	-- the platform (Steam) name: asked every second until found, then every PLATFORM_EVERY seconds
+	local platform
+	if t >= (A.platform_next or 0) then
+		A.platform_next = t + (S.platform_seen and PLATFORM_EVERY or PLATFORM_FIRST)
+		platform = Game.platform_name(pc)
+	end
+	local had_platform = S.platform_seen
+	if Game.learn(slots, pri, S, cfg.nickname, platform) then
+		A.rebuild()
+		if S.platform_seen and not had_platform then
+			log("platform (Steam) name found (%d name(s) masked this session)", #S.names)
+		else
+			log("account name found (%d name(s) masked this session)", #S.names)
 		end
 	end
+	A.shown = (cfg.game_copies and A.m) and Game.apply(slots, S, A.m, cfg.nickname) or 0
+	if cfg.game_copies and A.m and (A.chat_all or A.chat_due or t >= (A.chat_next or 0)) then
+		A.chat_next = t + CHAT_EVERY
+		local chat = Game.chat_slots(pc, (not A.chat_all) and CHAT_TAIL or nil)
+		A.chat_all, A.chat_due = false, false
+		S.perf.chat_passes = S.perf.chat_passes + 1
+		S.perf.chat_lines = S.perf.chat_lines + #chat
+		Game.apply(chat, S, A.m, cfg.nickname)
+	end
+end
+
+-- One pass (COPIES_EVERY): the screen the player is on, the game copies, the match ID on screen.
+-- A new world (a new player controller) has new HUD objects and starts before the match: the loading
+-- card hook comes back. The match has started once the controller has a pawn: that hook goes.
+local function pass(t)
+	local pc = tempest.local_player()
+	if pc then
+		local p = pc:ptr()
+		if p ~= S.pc_ptr then
+			S.pc_ptr, S.in_match, S.id_spots = p, false, {}
+			sync_hooks()
+		elseif not S.in_match and pc.Pawn ~= nil then
+			S.in_match = true
+			sync_hooks()
+			log("match started: loading screen hook removed")
+		end
+		if cfg.enabled then copies_pass(pc, t) end
+	end
+	if #S.id_spots > 0 and (cfg.match_id or A.ids_due) then refresh_ids() end
+	A.ids_due = false
 end
 
 local function frame()
@@ -318,11 +403,11 @@ local function frame()
 		for _, fn in ipairs(queued) do fn() end
 	end
 
-	if cfg.enabled then
+	if cfg.enabled or cfg.match_id or A.ids_due then
 		local t = os.clock()
 		if t >= A.next_pass then
 			A.next_pass = t + COPIES_EVERY
-			copies_pass(t)
+			pass(t)
 		end
 	end
 
@@ -335,7 +420,6 @@ local function frame()
 	end
 end
 
-if cfg.enabled then hooks_on() end
 A.rebuild()
 if not cfg.onboarded then A.open("onboarding") end
 ui.on_draw(frame)

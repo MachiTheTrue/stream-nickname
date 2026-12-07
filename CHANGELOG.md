@@ -4,6 +4,16 @@ Target game build: **8.1.5839.0** (Wekono's Wake Hotfix 1). Author: **Machi Konn
 
 One `## X.Y.Z — YYYY-MM-DD` section per version, newest first. Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`); `src/manifest.toml` is the reference and `check-version.ps1` checks that every file says the same.
 
+## 0.4.2 — 2026-12-07
+Fixes from the in-game profile of 0.4.1 (Tempest profiler, Ctrl+Shift+P) and the match ID switch bug.
+
+- **Match ID bug:** turning the switches off and on during a match left the number visible, even after reopening Tab or Escape. The scoreboard is built by the game's C++ code, which sets the label at its own moments, not each time Tab opens it; once the option came back on, nothing wrote the label again. The hooks now remember which GFx object showed the match ID (memory only, at most 4 objects, forgotten on the next map); every switch change hides it again on that object at the next frame, turning the option off shows the number again, and while the option is on the object is checked 4 times a second (no per-frame work).
+- **Match ID independent of name masking:** *Hide the match ID* works with *Mask my name on screen* off (before, it needed it on). With names off, only the GFx text hooks and the native SetText / SetString stay installed.
+- **Only the hooks the screen needs:** the loading-card hook (native invoke, called very often by the HUD) is removed once the match has started (the controller has a pawn) and comes back on the next map.
+- **Chat by event:** the chat copies are reread right after `AddChatMsg` / `AddLocalChatMsg`, with a safety pass every 2 s (before: every 0.25 s).
+- **Native hooks:** a call returns before any work while there is nothing to mask; no table is built per call; the text length is read before its pointer.
+- **Checks:** `check_lua.py` checks the poll rates (copies ≤ 4 a second, chat safety pass ≥ 1 s), the chat event, the loading-card hook scope, the match ID refresh, and that the scoreboard is never read from `frame()` itself. New tests reproduce the mid-match OFF → ON bug in both orders, the restore when the option is off, the 4 checks a second, a destroyed object, a new map. **Tests:** 2924 checks.
+
 ## 0.4.1 — 2026-12-07
 Fixes from the Tempest review of 0.4.0: cost per frame and per text, the match ID label from the game.
 

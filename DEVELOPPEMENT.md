@@ -6,11 +6,11 @@ Notes techniques : audit des écrans, architecture, limites, tests et validation
 |---|---|
 | Nom affiché | **Stream Nickname** (commande `streamnick`, préfixe de log `[streamnick]`) |
 | id | `paladins-streamnickname-81` |
-| Version | 0.4.1 (voir [CHANGELOG.md](CHANGELOG.md)) |
+| Version | 0.4.2 (voir [CHANGELOG.md](CHANGELOG.md)) |
 | Auteur | Machi Konno (Discord : machi.konno) |
 | Type | Mod Lua, dépend de `tempest-scripting>=1.1.0` |
 | Portée | **une seule fonction** : le nom du compte du joueur local remplacé par un pseudo sur l'écran de ce PC |
-| État | `check_lua.py` OK, `run_lua_tests.ps1` 2001/2001 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Non vérifié en jeu** : voir [À valider en jeu](#à-valider-en-jeu) |
+| État | `check_lua.py` OK, `run_lua_tests.ps1` 2924/2924 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Non vérifié en jeu** : voir [À valider en jeu](#à-valider-en-jeu) |
 
 ## Audit (build 8.1.5839.0)
 Sources : `types/tempest.d.lua` (Tempest Scripting 1.1.0), chaînes de `Tempest.Scripting32.dll`, listes d'exports `Work\Extracted\8.1.5839.0\upk\*_ls.txt` et `upk ls` de `GFxUI.upk` (lecture seule).
@@ -150,7 +150,7 @@ powershell -ExecutionPolicy Bypass -File tests\run_lua_tests.ps1     # doit fini
 $T = "C:\FiF Project\Tools\TempestStudio\1.0.0-alpha.10"
 $M = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1"
 $K = "$env:USERPROFILE\.tempest-keys\machi-konno-v2"
-$P = "$M\dist\Paladins-StreamNickname-8.1-0.4.1.tempest"
+$P = "$M\dist\Paladins-StreamNickname-8.1-0.4.2.tempest"
 & "$T\tempest-cli.exe" mod pack   "$M\src" $P --key "$K.key"
 & "$T\tempest-cli.exe" mod verify $P --game-path "C:\Program Files (x86)\Steam\steamapps\common\Paladins"
 ```
@@ -164,6 +164,20 @@ $P = "$M\dist\Paladins-StreamNickname-8.1-0.4.1.tempest"
 - **Mesurer avant de soumettre** : `tempest_perf` (Ctrl+Shift+P) — `ms/frame`, `% frame`, `calls/s` du mod dans le menu, la sélection, en partie avec et sans `Tab`, chat long.
 `check_lua.py` vérifie ces points (section « Tempest review »).
 
+### Deuxième retour (cinnamonBE, profil de la 0.4.1 en jeu, 2026-12-07)
+Relevés de l'utilisateur (Ctrl+Shift+P, sans Reset entre les états) : menu ~0,29 ms/frame (1,7 %, ~847 appels/s) masquage actif, ~0,21 ms (~236 appels/s) coupé ; sélection des champions ~0,94 ms/frame (5,5 %, pire image ~30,9 ms) ; en partie ~3255 appels/s, hooks d'adresse (`memory.hook`) à 1000–1500 appels/s chacun. Conseil du modérateur : *ne réécrire que quand le jeu change quelque chose : accrocher les événements qui reconstruisent les listes et réécrire juste après ; sinon interroger quelques fois par seconde, pas à chaque image ; toujours vérifier avec le profileur*. Réponse en 0.4.2 :
+- **Seulement les hooks utiles à l'écran** : `INVOKE` (carte de chargement) retiré dès que la partie a commencé (le contrôleur a un pion), remis au monde suivant ; avec seulement « Masquer l'ID de partie », seuls les 5 hooks de texte GFx et `SetText` / `SetString` natifs.
+- **Chat par événement** : `AddChatMsg` / `AddLocalChatMsg` déclenchent la relecture des copies du chat à la passe suivante ; passe de secours toutes les 2 s (au lieu de 0,25 s).
+- **Copies du nom (données UI, PRI)** : remplies par le code natif, sans événement script (UIData_Match, UIHudScoreboard n'ont pas de fonction script, vérifié dans `TgClient_ls.txt`) : elles restent interrogées, 4 fois par seconde au plus.
+- **Hooks natifs** : sortie avant `pcall` quand rien n'est à masquer, plus de table créée par appel, longueur lue avant le pointeur.
+- **Bug de l'ID de partie** (cases décochées puis recochées en pleine partie : numéro visible, même après Tab ou Échap) : le tableau des scores est construit par le C++ qui pose le texte à ses propres moments, pas à chaque ouverture de Tab ; au retour de l'option, rien ne réécrivait le texte déjà affiché (et l'option dépendait à tort de « Masquer mon nom »). Correction : les hooks retiennent l'objet GFx qui a montré l'ID (mémoire seulement, 4 au plus, oubliés au monde suivant) ; chaque changement d'option le remasque (ou rend le numéro) à l'image suivante, puis 4 vérifications par seconde tant que l'option est active.
+
+## Règle permanente pour TOUS les mods Tempest / Paladins (2026-12-07)
+1. **Documentation officielle d'abord** : relire https://docs.lowrezstudio.com/ et https://docs.lowrezstudio.com/mods/introduction (et les pages API utiles : `lua/api/tempest`, `lua/concepts`, `lua/api/memory`, `lua/limitations`) avant de coder. La doc ne décrit pas le profileur ni de critères de performance : la revue les applique quand même.
+2. **FPS et profileur d'abord** : jamais d'interrogation ou de parcours à chaque image (`SetText`, `SetString`, `on_draw`, hooks mémoire) ; préférer les hooks d'événement et réécrire juste après ; toute interrogation limitée à quelques Hz, avec sortie immédiate et cache ; ne poser que les hooks dont l'écran a besoin. **Vérifier avec Ctrl+Shift+P** (bouton Reset entre chaque état) : menu principal, sélection des champions, en partie `Tab` fermé puis ouvert.
+3. **Textes du jeu** : toujours `lang.find(...)` avec une valeur de repli ; jamais de texte du jeu recopié.
+4. **Avant toute modification** : relire les règles de revue enregistrées (cette section, la note du Vault « Règles de la revue Tempest », la mémoire `tempest-revue-regles`) et les retours de modérateurs précédents.
+
 ## À valider en jeu
 1. `%TEMP%\tempest-scripting.log` : `[streamnick] loaded v0.1.0 …`, puis à l'activation `hooks: 13 of 13 active` (sinon une ligne `hook not available: …` par hook refusé) et `account name found (1 this session)` ; **aucune ligne ne doit contenir le nom du compte**.
 2. Premier lancement : la prise en main s'affiche, la souris est libérée à la fermeture.
@@ -172,5 +186,6 @@ $P = "$M\dist\Paladins-StreamNickname-8.1-0.4.1.tempest"
 5. En partie : `Tab`, barres d'équipe, fil des éliminations, chat (le tien et un message qui cite ton nom).
 6. Fin de partie : tableau des scores.
 7. Désactivation (`Ctrl+Shift+N`) : le vrai nom revient dans les écrans ouverts ; aucune trace après redémarrage du jeu.
-8. Coût : `tempest_perf` (Ctrl+Shift+P), masquage actif — relever `ms/frame`, `% frame` et `calls/s` du mod dans le menu, en sélection, en partie `Tab` fermé puis ouvert, et avec un long chat (voir « Règles de la revue Tempest »).
+8. Coût : `tempest_perf` (Ctrl+Shift+P), **Reset entre chaque état**, environ 10 s par état — relever `ms/frame`, `% frame` et `calls/s` du mod dans le menu (masquage actif, puis coupé), en sélection, en partie `Tab` fermé puis ouvert, et avec un long chat (voir « Règles de la revue Tempest »). En partie, le log doit dire `match started: loading screen hook removed` et le hook `INVOKE` ne doit plus apparaître.
+10. ID de partie : en partie, décocher les trois cases puis les recocher (dans les deux ordres) : le numéro réapparaît quand « Masquer l'ID de partie » est décochée et redevient des astérisques à l'image suivante quand elle est recochée, sans rouvrir `Tab`.
 9. Relever chaque écran qui montre encore le vrai nom (capture sans nom visible, ou description) : il passera par une donnée native non couverte.

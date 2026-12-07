@@ -49,6 +49,7 @@ end
 -- NIL marks a declared object property that holds nothing.
 local NIL = {}
 local NEXT_PTR = 0x10000
+OBJS = {}   -- every mock object by address (tempest.object)
 
 local function Obj(fields, extra)
 	NEXT_PTR = NEXT_PTR + 0x40
@@ -58,7 +59,9 @@ local function Obj(fields, extra)
 		ptr = function() return ptr end,
 	}
 	for k, v in pairs(extra or {}) do methods[k] = v end
-	return setmetatable({}, {
+	local o = {}
+	OBJS[ptr] = o
+	return setmetatable(o, {
 		__index = function(_, k)
 			if methods[k] then return methods[k] end
 			local v = fields[k]
@@ -71,6 +74,20 @@ local function Obj(fields, extra)
 			fields[k] = v
 		end,
 	})
+end
+
+-- Gfx: a GFx object (GFxUI.GFxObject) with its text; returns the object and its state
+-- { text, members, sets }. SetText / SetString from Lua only store (Tempest would run the hooks too).
+local function Gfx(text)
+	local st = { text = text, members = {}, sets = 0 }
+	local o = Obj({}, {
+		is_a = function(_, c) return c == "GFxUI.GFxObject" end,
+		GetText = function() return st.text end,
+		SetText = function(_, s) st.text, st.sets = s, st.sets + 1 end,
+		GetString = function(_, m) return st.members[m] end,
+		SetString = function(_, m, s) st.members[m], st.sets = s, st.sets + 1 end,
+	})
+	return o, st
 end
 
 -- Arr: a TArray view (userdata, like the real one): :items(), #arr and arr[i]. READS counts the
@@ -119,7 +136,7 @@ local function world()
 		is_a = function(_, c) return c == "Engine.LocalPlayer" end,
 		GetNickname = function() w.steam_asks = w.steam_asks + 1 return STEAM end,
 	})
-	w.pc = Obj { myHUD = w.hud, PlayerReplicationInfo = w.pri, Player = w.lp }
+	w.pc = Obj { myHUD = w.hud, PlayerReplicationInfo = w.pri, Player = w.lp, Pawn = NIL }
 	return w
 end
 
@@ -127,7 +144,7 @@ end
 local function range_world()
 	local w = {}
 	w.pri = Obj { PlayerName = "Player", c_PlayerNameWithTag = "Player", r_ClanTag = "" }
-	w.pc = Obj { myHUD = Obj { m_pMovie = NIL }, PlayerReplicationInfo = w.pri, Player = NIL }
+	w.pc = Obj { myHUD = Obj { m_pMovie = NIL }, PlayerReplicationInfo = w.pri, Player = NIL, Pawn = NIL }
 	return w
 end
 
@@ -183,6 +200,7 @@ tempest = {
 	command = function(name, fn) CMDS[name] = fn end,
 	local_player = function() return PC end,
 	default_object = function(class) return class == "TgClient.TgLobbyHUD" and LOBBY_CDO or nil end,
+	object = function(ptr) return OBJS[ptr] end,
 	engine = function()
 		return { GetLanguage = function() return LANG_CODE end }
 	end,
@@ -765,6 +783,33 @@ do
 	check(#nlog >= 3, "rewrites logged without the name (" .. #nlog .. " lines)")
 end
 
+do
+	-- the match ID: the object (and member) that showed it are reported, so main.lua can hide it again
+	local Native = require("lib.sn_native")
+	local got = {}
+	local function idmask(s) local out = s:gsub("%d%d%d%d%d%d+", "******") return out, out ~= s, out ~= s end
+	local st = Native.enable(idmask, function() end, function(...) got[#got + 1] = { ... } end)
+	Native.tune(st, 2)
+	local f = fstr("Match ID: 9550515")
+	native_hook("SET_TEXT").fn(function() return 0 end, 0x9100, f)
+	eq(WSTR[MEM[f]], "Match ID: ******", "native SetText: the match ID hidden")
+	check(got[1] and got[1][1] == 0x9100 and got[1][2] == nil and got[1][3] == "Match ID: 9550515"
+		and got[1][4] == "Match ID: ******", "native SetText: the object, the original and the shown text reported")
+	native_hook("SET_STRING").fn(function() return 0 end, 0x9200, fstr("text"), fstr("Match ID: 9550515"))
+	check(got[2] and got[2][1] == 0x9200 and got[2][2] == "text", "native SetString: the member reported too")
+	native_hook("SET_TEXT").fn(function() return 0 end, 0x9100, fstr("PLAY 12345"))
+	eq(#got, 2, "a text without a match ID: nothing reported")
+	-- want(): only the hooks the screen needs
+	local before = native_count()
+	check(Native.want(st, { SET_TEXT = true, SET_STRING = true }) == true, "want: accepted")
+	eq(native_count(), before - 1, "want without INVOKE: the loading card hook is removed")
+	check(native_hook("INVOKE") == nil, "INVOKE unhooked")
+	Native.want(st, nil)
+	eq(native_count(), before, "want(nil): every hook again")
+	Native.disable(st)
+	eq(native_count(), before - 3, "disable removes them")
+end
+
 section("sn_matchid: the match ID on screen")
 do
 	local M = require("lib.sn_matchid")
@@ -826,8 +871,10 @@ end
 section("sn_hooks")
 local hm = Text.context({ REAL }, "Nick")
 local function hmask(s) return Text.mask(s, hm) end
+local SPOTS, CHATS = {}, 0
+local hopts = { mask = hmask, on_id = function(...) SPOTS[#SPOTS + 1] = { ... } end, on_chat = function() CHATS = CHATS + 1 end }
 REFUSE["TgGame.TgPawn.GetPlayerNameForRender"] = true
-local hs = Hooks.enable(hmask)
+local hs = Hooks.enable(hopts)
 REFUSE = {}
 eq(hs.total, #Hooks.TEXT + #Hooks.ARGS + #Hooks.RETURNS, "every hook tried")
 eq(#hs.ids, hs.total - 1, "all but the refused one installed")
@@ -855,11 +902,32 @@ local chat = hook_for("TgClient.TgGameDC_Chat.AddChatMsg")
 local cp = { senderName = REAL, msg = "gg " .. REAL, nChannel = 1 }
 chat.fn(nil, cp)
 check(cp.senderName == "Nick" and cp.msg == "gg Nick" and cp.nChannel == 1, "chat line masked, other params kept")
+eq(CHATS, 1, "a new chat line is reported (the chat copies are reread right after, not polled)")
+eq(#SPOTS, 0, "no match ID: no object reported")
 local nonstr = { S = 12 }
 set_string.fn(nil, nonstr)
 eq(nonstr.S, 12, "non-string parameter left alone")
 Hooks.disable(hs)
 eq(hook_count(), 0, "disable removes every hook")
+-- the match ID alone: the GFx text hooks only, and the object that showed it is reported
+hopts.names = false
+hopts.mask = function(s) local out = s:gsub("%d%d%d%d%d%d+", "******") return out, out ~= s, out ~= s end
+hs = Hooks.enable(hopts)
+eq(hook_count(), #Hooks.TEXT, "match ID only: the " .. #Hooks.TEXT .. " GFx text hooks, no name function")
+eq(hs.names, false, "state says names are off")
+local label_obj = Gfx("")
+local lp = { Text = "Match ID: 9550515" }
+hook_for("GFxUI.GFxObject.SetText").fn(label_obj, lp)
+eq(lp.Text, "Match ID: ******", "SetText: the match ID hidden")
+check(#SPOTS == 1 and SPOTS[1][1] == label_obj:ptr() and SPOTS[1][2] == nil and SPOTS[1][3] == "Match ID: 9550515",
+	"SetText: the object, its text and the hidden result reported")
+local mp = { Member = "text", S = "Match ID: 9550515" }
+hook_for("GFxUI.GFxObject.SetString").fn(label_obj, mp)
+check(#SPOTS == 2 and SPOTS[2][2] == "text", "SetString: the member is reported too")
+local ep = { S = "Match ID: 9550515" }
+hook_for("GFxUI.GFxObject.SetElementString").fn(nil, ep)
+eq(#SPOTS, 2, "an array element: masked, no object to remember")
+Hooks.disable(hs)
 Hooks.disable(nil)
 check(true, "disable(nil) is harmless")
 
@@ -873,7 +941,7 @@ check(VERSION ~= nil, "manifest version read")
 local loaded = false
 for _, l in ipairs(LOG) do loaded = loaded or l:find("loaded v" .. tostring(VERSION) .. " ", 1, true) ~= nil end
 check(loaded, "log says loaded v" .. tostring(VERSION) .. " (the manifest version)")
-eq(hook_count(), 0, "masking off: no hook installed")
+eq(hook_count(), #Hooks.TEXT, "names off, match ID on by default: the GFx text hooks only")
 check(KEYS["Ctrl+Shift+N"] ~= nil, "hotkey bound")
 check(CMDS.streamnick ~= nil, "console command registered")
 draw()
@@ -971,7 +1039,8 @@ eq(W.self_ui.m_sName, REAL, "copies restored")
 draw()
 eq(W.pri.PlayerName, REAL, "copies stay restored")
 check(hook_count() > 0, "hooks still active")
-eq(native_count(), 0, "native text hooks removed with the game copies")
+eq(native_count(), 2, "game copies off: only the native SetText / SetString stay, for the match ID")
+check(native_hook("INVOKE") == nil, "the loading card hook removed with the game copies")
 check(not shown("Menus, chat and loading screen:"), "status no longer mentions the native text hooks")
 MOCK.toggle["Also mask menus, chat and the loading screen"] = true
 draw()
@@ -980,11 +1049,12 @@ eq(W.pri.PlayerName, "Other", "copies on again")
 eq(native_count(), 3, "native text hooks back with the game copies")
 
 section("main: match ID")
+local SB = Gfx("")   -- the object a scripted text is set on
 local sb = { S = "Match ID: 1234567890" }
-hook_for("GFxUI.GFxObject.SetString").fn(nil, sb)
+hook_for("GFxUI.GFxObject.SetString").fn(SB, sb)
 eq(sb.S, "Match ID: **********", "scoreboard match ID hidden by default")
 local both = { Text = REAL .. " - Match ID: 1234567890" }
-hook_for("GFxUI.GFxObject.SetText").fn(nil, both)
+hook_for("GFxUI.GFxObject.SetText").fn(SB, both)
 eq(both.Text, "Other - Match ID: **********", "name and match ID masked in one text")
 draw()
 check(shown("Hide the match ID"), "match ID option shown")
@@ -992,7 +1062,7 @@ MOCK.toggle["Hide the match ID"] = true
 draw()
 eq(CONFIG_FILE.match_id, false, "saved: match ID shown")
 local sb2 = { S = "Match ID: 1234567890" }
-hook_for("GFxUI.GFxObject.SetString").fn(nil, sb2)
+hook_for("GFxUI.GFxObject.SetString").fn(SB, sb2)
 eq(sb2.S, "Match ID: 1234567890", "option off: match ID left alone")
 MOCK.toggle["Hide the match ID"] = true
 draw()
@@ -1018,12 +1088,12 @@ do
 	MOCK.toggle["Hide the match ID"] = true
 	draw()
 	local sb3 = { S = "Match ID: 1234567890" }
-	hook_for("GFxUI.GFxObject.SetString").fn(nil, sb3)
+	hook_for("GFxUI.GFxObject.SetString").fn(SB, sb3)
 	eq(sb3.S, "Match ID: 1234567890", "option off: a cached result is not reused")
 	MOCK.toggle["Hide the match ID"] = true
 	draw()
 	sb3 = { S = "Match ID: 1234567890" }
-	hook_for("GFxUI.GFxObject.SetString").fn(nil, sb3)
+	hook_for("GFxUI.GFxObject.SetString").fn(SB, sb3)
 	eq(sb3.S, "Match ID: **********", "option on again: masked again")
 	-- the cache stays bounded
 	for i = 1, 600 do hook_for("GFxUI.GFxObject.SetText").fn(nil, { Text = "line " .. i }) end
@@ -1046,8 +1116,19 @@ do
 	draw()
 	check(P.chat_lines - l0 <= 20, "a chat pass reads the newest lines only (" .. (P.chat_lines - l0) .. " slots for 502 lines)")
 	lines[#lines + 1] = Obj { m_sSender = REAL, m_sMessage = "hello" }
+	hook_for("TgClient.TgGameDC_Chat.AddChatMsg").fn(nil, { senderName = "Other", msg = "hello" })
 	draw()
-	eq(lines[#lines].m_sSender, "Other", "a new chat line is masked")
+	eq(lines[#lines].m_sSender, "Other", "a new chat line (AddChatMsg) is masked at the next pass")
+	-- no new line: the chat is read every 2 s at most (the event above does the work)
+	CLOCK_STEP = 0.01
+	local p0 = P.chat_passes
+	for _ = 1, 100 do draw() end   -- one second at 100 frames per second
+	check(P.chat_passes - p0 <= 1, "no chat event: at most one chat pass in 1 s (" .. (P.chat_passes - p0) .. ")")
+	hook_for("TgClient.TgGameDC_Chat.AddChatMsg").fn(nil, { senderName = "Buddy", msg = "hi" })
+	p0 = P.chat_passes
+	for _ = 1, 30 do draw() end    -- 0.3 s
+	eq(P.chat_passes - p0, 1, "a chat event: one chat pass within 0.25 s")
+	CLOCK_STEP = 1
 	lines[1].m_sSender = REAL   -- an old line the game wrote back with the real name
 	CMDS.streamnick(PC, "off", { "off" })
 	draw()
@@ -1065,8 +1146,8 @@ do
 	local c1 = P.copy_passes
 	for _ = 1, 20 do draw() end
 	eq(P.copy_passes - c1, 0, "masking off: no pass over the game copies")
-	local plain = { S = REAL }
-	eq(hook_count(), 0, "masking off: no text hook at all")
+	eq(hook_count(), #Hooks.TEXT, "masking off, match ID on: the GFx text hooks only")
+	eq(native_count(), 2, "masking off, match ID on: native SetText / SetString only")
 	CMDS.streamnick(PC, "on", { "on" })
 	draw()
 	draw()
@@ -1077,8 +1158,8 @@ section("main: masking off and on")
 MOCK.toggle["Mask my name on screen"] = true
 draw()
 eq(CONFIG_FILE.enabled, false, "saved: off")
-eq(hook_count(), 0, "hooks removed")
-eq(native_count(), 0, "native text hooks removed")
+eq(hook_count(), #Hooks.TEXT, "name hooks removed, the GFx text hooks stay for the match ID")
+eq(native_count(), 2, "native text hooks: SetText / SetString stay for the match ID")
 eq(W.self_ui.m_sName, REAL, "copies restored")
 eq(TOASTS[#TOASTS], "Stream Nickname: off", "toast says off")
 draw()
@@ -1092,6 +1173,113 @@ eq(W.pri.PlayerName, "Other", "masked again")
 MOCK.close.sn_settings = true
 draw()
 eq(CAPTURE, false, "window closed by its close button")
+
+section("main: match ID after the switches go off and on in a match")
+do
+	local SN, P = shared.streamnick, shared.streamnick.perf
+	local board, B = Gfx("")
+	-- the game's C++ code sets the scoreboard label: native SetText on that object (when hooked)
+	local function game_sets(text)
+		local f = fstr(text)
+		local h = native_hook("SET_TEXT")
+		if h then h.fn(function() return 0 end, board:ptr(), f) end
+		B.text = WSTR[MEM[f]]
+	end
+	-- a checkbox changes while the window is drawn, after that frame's pass: the next frame acts on it
+	local function toggle(l) MOCK.toggle[l] = true draw() draw() end
+	local function has_spot(o)
+		for _, spot in ipairs(SN.id_spots) do if spot.ptr == o:ptr() then return true end end
+		return false
+	end
+	local NAMES, COPIES, ID = "Mask my name on screen", "Also mask menus, chat and the loading screen", "Hide the match ID"
+	local RAW, HIDDEN = "Match ID: 9550515", "Match ID: *******"
+	KEYS["Ctrl+Shift+N"]()
+	draw()
+	W.pc.Pawn = Obj {}   -- in the match
+	draw()
+	eq(native_count(), 2, "in the match: the loading card hook (INVOKE) is removed")
+	check(native_hook("INVOKE") == nil and native_hook("SET_TEXT") ~= nil, "SetText / SetString stay")
+	local said = false
+	for _, l in ipairs(LOG) do said = said or l:find("match started", 1, true) ~= nil end
+	check(said, "log says the match started (no name, no ID)")
+
+	game_sets(RAW)
+	eq(B.text, HIDDEN, "the scoreboard label is hidden when the game sets it")
+	check(has_spot(board), "the object showing it is remembered (memory only)")
+
+	-- the bug: all three switches off, then on again, mid-match; the game does not set the label again
+	toggle(NAMES)
+	toggle(COPIES)
+	toggle(ID)
+	eq(hook_count(), 0, "all off: no event hook")
+	eq(native_count(), 0, "all off: no native hook")
+	eq(B.text, RAW, "match ID option off: the number is shown again on the scoreboard")
+	local checks = P.id_checks
+	for _ = 1, 10 do draw() end
+	eq(P.id_checks, checks, "all off: the scoreboard is not looked at")
+	toggle(NAMES)
+	toggle(COPIES)
+	eq(B.text, RAW, "names back on, match ID option still off: the number stays")
+	toggle(ID)
+	eq(B.text, HIDDEN, "match ID option back on: hidden again at once, without the game setting it again")
+	eq(native_count(), 2, "still in the match: no loading card hook")
+
+	-- the other order: the match ID first, then the names
+	toggle(ID)
+	toggle(NAMES)
+	eq(B.text, RAW, "option off: shown")
+	toggle(ID)
+	eq(B.text, HIDDEN, "option on while masking is off: hidden at once")
+	eq(hook_count(), #Hooks.TEXT, "masking off, match ID on: the GFx text hooks")
+	B.text = RAW    -- the game builds the label again while masking is off
+	game_sets(RAW)
+	eq(B.text, HIDDEN, "masking off, match ID on: a new label is still hidden")
+	toggle(NAMES)
+
+	-- later scoreboard opens: a label written without going through a hook is hidden at the next pass
+	B.text = RAW
+	CLOCK_STEP = 0.01
+	for _ = 1, 26 do draw() end
+	eq(B.text, HIDDEN, "a raw label is hidden again within 0.25 s (4 checks a second, not every frame)")
+	checks = P.id_checks
+	local sets = B.sets
+	for _ = 1, 100 do draw() end
+	check(P.id_checks - checks >= 3 and P.id_checks - checks <= 5, "about 4 checks in 1 s at 100 fps (" .. (P.id_checks - checks) .. ")")
+	eq(B.sets, sets, "a label already hidden is not set again")
+	CLOCK_STEP = 1
+
+	-- an object that no longer exists is forgotten, without error
+	OBJS[board:ptr()] = nil
+	draw()
+	check(not has_spot(board), "a destroyed object is forgotten")
+	OBJS[board:ptr()] = board
+	game_sets(RAW)
+	check(has_spot(board), "remembered again when the game sets it")
+	-- at most ID_SPOTS objects
+	for i = 1, 6 do
+		local o = Gfx("")
+		local f = fstr("Match ID: 955051" .. i)
+		native_hook("SET_TEXT").fn(function() return 0 end, o:ptr(), f)
+	end
+	eq(#SN.id_spots, 4, "at most 4 objects remembered")
+
+	-- a new world (the next match's loading screen): forgotten, loading card hook back
+	local old_pc = PC
+	PC = world().pc
+	draw()
+	eq(#SN.id_spots, 0, "a new world: the objects of the last one are forgotten")
+	eq(native_count(), 3, "a new world: the loading card hook is back until the match starts")
+	PC = old_pc
+	W.pc.Pawn = NIL
+	draw()
+	eq(native_count(), 3, "back in the first world, no pawn: before the match")
+	-- nothing of the number in the log
+	local id_logged = false
+	for _, l in ipairs(LOG) do id_logged = id_logged or l:find("9550515", 1, true) ~= nil end
+	check(not id_logged, "the match ID never reached the log")
+	MOCK.close.sn_settings = true
+	draw()
+end
 
 section("main: shortcut")
 KEYS["Ctrl+Shift+N"]()
@@ -1217,7 +1405,7 @@ check(true, "no local player: no error")
 CONFIG_FILE = { enabled = true, nickname = "<script>", onboarded = true, language = "xx", game_copies = "yes" }
 HOOKS, KEYS, CMDS = {}, {}, {}
 dofile("src/scripts/main.lua")
-eq(hook_count(), 0, "invalid nickname on disk: masking stays off")
+eq(hook_count(), #Hooks.TEXT, "invalid nickname on disk: masking stays off (match ID hooks only)")
 local Config = require("lib.sn_config")
 local clean = Config.sanitize(CONFIG_FILE)
 check(clean.nickname == "" and clean.enabled == false and clean.language == "auto" and clean.game_copies == true,
@@ -1367,7 +1555,7 @@ do
 	local hook = hook_for("GFxUI.GFxObject.SetString").fn
 	t0 = REAL_CLOCK()
 	for _ = 1, 500 do
-		for i = 1, 20 do hook(nil, { S = texts[i] }) end
+		for i = 1, 20 do hook(SB, { S = texts[i] }) end
 	end
 	local new = (REAL_CLOCK() - t0) * 1000
 	note(string.format("INFO 10,000 texts: %.1f ms without the cache, %.1f ms with it, i.e. %.4f -> %.4f ms per text",

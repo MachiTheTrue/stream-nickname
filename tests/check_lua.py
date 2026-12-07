@@ -220,8 +220,8 @@ for name, text in FILES.items():
         # buffers are released even when it raises) and the windows' theme (colours popped even when
         # a window raises)
         if not ((name == "lib/sn_hooks.lua" and "pcall(set, e.h.spec" in line)
-                or (name == "lib/sn_native.lua" and "pcall(memory.hook, st.fn[target], handler(target)" in line)
-                or (name == "lib/sn_native.lua" and "pcall(N.rewrite, st, target, mask, ...)" in line)
+                or (name == "lib/sn_native.lua" and "pcall(memory.hook, st.fn[target], function(_, this, a, b)" in line)
+                or (name == "lib/sn_native.lua" and "pcall(N.rewrite, st, target, mask, this, a, b)" in line)
                 or (name == "lib/sn_native.lua" and "pcall(memory.call, fn, dst, tmp)" in line)
                 or (name == "lib/sn_ui.lua" and "local ok, err = pcall(fn)" in line)):
             err(f"{name}:{text.count(chr(10), 0, m.start()) + 1}: pcall hors de l'installation des hooks")
@@ -324,15 +324,35 @@ if re.search(r"Lang_\w+\.json|partie|partida|Match-ID", mid):
 # Cost: the hooks and the frame never do unbounded work.
 for want, what in (
     (r"local hit = A\.cache\[s\]", "main.lua : cache des textes masqués"),
-    (r"if not A\.active or type\(s\) ~= \"string\" then return s, false end", "main.lua : sortie immédiate du masque quand rien n'est à masquer"),
+    (r"if not A\.active or type\(s\) ~= \"string\" then return s, false, false end", "main.lua : sortie immédiate du masque quand rien n'est à masquer"),
     (r"if t >= A\.next_pass then\s+A\.next_pass = t \+ COPIES_EVERY", "main.lua : passe sur les copies limitée à COPIES_EVERY"),
     (r"Game\.chat_slots\(pc, \(not A\.chat_all\) and CHAT_TAIL or nil\)", "main.lua : chat lu par la fin (CHAT_TAIL)"),
 ):
     if not re.search(want, main):
         err(what + " manquant")
 nat = FILES.get("lib/sn_native.lua", "")
-if "if st.min_units == math.huge then return nil end" not in nat or "num - 1 < (min or 1)" not in nat:
+if "if st.min_units == math.huge then return end" not in nat or "num - 1 < (min or 1)" not in nat:
     err("lib/sn_native.lua : filtre de longueur avant lecture du texte manquant")
+# Tempest review (2026-12-07, profiler in a match): polling a few times a second at most, event hooks
+# rather than polling, only the hooks the screen needs, the match ID hidden again after a switch.
+every = re.search(r"local COPIES_EVERY = ([\d.]+)", main)
+if not every or float(every.group(1)) < 0.25:
+    err("main.lua : COPIES_EVERY absent ou plus de 4 passes par seconde")
+chat_every = re.search(r"local CHAT_EVERY = ([\d.]+)", main)
+if not chat_every or float(chat_every.group(1)) < 1:
+    err("main.lua : le chat doit suivre AddChatMsg (on_chat), avec une passe de secours d'1 s au moins")
+for want, what in (
+    (r"A\.chat_due = true", "main.lua : relecture du chat déclenchée par l'événement AddChatMsg"),
+    (r"if h\.chat then o\.on_chat\(\) end", "lib/sn_hooks.lua : AddChatMsg signale la nouvelle ligne"),
+    (r"INVOKE = \(copies and not S\.in_match\) or nil", "main.lua : hook de la carte de chargement retiré en match"),
+    (r"A\.ids_due = true", "main.lua : ID de partie remasqué après un changement d'option"),
+):
+    if not re.search(want, main + FILES.get("lib/sn_hooks.lua", "")):
+        err(what + " manquant")
+# refresh_ids (GetText on the scoreboard) only from the throttled pass, never from frame() itself
+frame_body = main[main.find("local function frame()"):]
+if "refresh_ids()" in frame_body:
+    err("main.lua : refresh_ids appelé à chaque frame")
 if re.search(r"for _, cd in lines:items\(\)", FILES.get("lib/sn_game.lua", "")):
     err("lib/sn_game.lua : tout le chat parcouru à chaque passe")
 

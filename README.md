@@ -7,7 +7,7 @@
 
 > 🇫🇷 **En français :** le mod est traduit en jeu (8 langues, dont le français). Les notes techniques, l'audit des écrans et les limites sont en français dans [DEVELOPPEMENT.md](DEVELOPPEMENT.md).
 
-- **Current version:** 0.4.1
+- **Current version:** 0.4.2
 
 ## Overview
 Stream Nickname shows a nickname of your choice **instead of your account name and your Steam name, on your own screen only**. It is made for streams (Twitch, Kick…) and Discord screen shares.
@@ -38,7 +38,7 @@ Other players' names are never changed.
 ## Match ID protection
 The scoreboard (`Tab`) shows the match ID (`Match ID: …`, `ID partie : …` in French). Match-history sites can list every player of a match from that number, so a viewer could find your account with it.
 
-- **In the game:** with *Hide the match ID* on (the default, while masking is on), the number is replaced with asterisks of the same length (`Match ID: **********`). The label is read from the game's own localization (`lang.find("NAME", "PALADINS_MATCH_ID")`), so it follows the game's language. A number seen after the label is remembered for the session (in memory only) and hidden too if a screen shows it on its own.
+- **In the game:** with *Hide the match ID* on (the default; it works even with name masking off), the number is replaced with asterisks of the same length (`Match ID: **********`). The label is read from the game's own localization (`lang.find("NAME", "PALADINS_MATCH_ID")`), so it follows the game's language. A number seen after the label is remembered for the session (in memory only) and hidden too if a screen shows it on its own. Turning the option off and on during a match takes effect at once on the scoreboard already shown (the mod remembers, in memory only, which interface object shows the number).
 - **No fake number:** the mod never shows an invented ID, because a made-up number could be the ID of a real match of other players.
 - **Tempest:** the mod never writes the match ID to the Tempest log, the settings file or its own windows. Text drawn by another mod through the game's interface is masked like the game's own text. Tempest's own interface and the ImGui windows of other mods are outside this mod's reach; as far as checked, Tempest does not show a match ID.
 
@@ -82,8 +82,10 @@ Stream Nickname is made **only to protect your privacy and anonymity** (for exam
 The text hooks see every text the game's interface sets, so they are kept as cheap as possible:
 - a text seen before (the same scoreboard row or menu label, set again every frame) costs one table lookup: each result is cached, and the cache is cleared when the names, the nickname or an option change;
 - with nothing to mask the hooks return at once, and the native hooks skip a text too short to hold your name or a match ID before reading it;
-- the game's copies of your name are rewritten at most 4 times per second, not every frame, and only the newest chat lines are read, so a long chat costs the same as a short one;
-- with masking off, no hook is installed and the frame does no game work.
+- only the hooks the current screen needs are installed: the loading-card hook goes once the match has started, and with only *Hide the match ID* on, only the text hooks it needs stay;
+- the chat is reread right after a new line arrives (the game's `AddChatMsg` event), with a safety pass every 2 seconds; only the newest lines are read, so a long chat costs the same as a short one;
+- the game's copies of your name are rewritten at most 4 times per second, not every frame (the game fills them natively, with no event to hook);
+- with every switch off, no hook is installed and the frame does no game work.
 
 You can check the cost in game with Tempest's profiler (`tempest_perf`, or `Ctrl+Shift+P`).
 
