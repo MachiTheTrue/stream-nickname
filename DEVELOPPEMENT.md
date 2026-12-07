@@ -10,7 +10,7 @@ Notes techniques : audit des écrans, architecture, limites, tests et validation
 | Auteur | Machi Konno (Discord : machi.konno) |
 | Type | Mod Lua, dépend de `tempest-scripting>=1.1.0` |
 | Portée | **une seule fonction** : le nom du compte du joueur local remplacé par un pseudo sur l'écran de ce PC |
-| État | `check_lua.py` OK, `run_lua_tests.ps1` 2956/2956 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Non vérifié en jeu** : voir [À valider en jeu](#à-valider-en-jeu) |
+| État | `check_lua.py` OK, `run_lua_tests.ps1` 2956/2956 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Vérifié en jeu (0.4.3–0.4.4, client français)** : ID de partie masqué, pseudo masqué dans l'interface et le chat, coût mesuré (voir « Mesure de la 0.4.4 ») ; le reste : [À valider en jeu](#à-valider-en-jeu) |
 
 ## Audit (build 8.1.5839.0)
 Sources : `types/tempest.d.lua` (Tempest Scripting 1.1.0), chaînes de `Tempest.Scripting32.dll`, listes d'exports `Work\Extracted\8.1.5839.0\upk\*_ls.txt` et `upk ls` de `GFxUI.upk` (lecture seule).
@@ -183,6 +183,14 @@ Relevés (tout coché / tout décoché) : menu 0,196 / 0,095 ms ; sélection 0,1
   - filtre de longueur : nom = sa longueur ; ID = plus court libellé de la localisation + `MIN_DIGITS` (15 en anglais, 17 en français) au lieu de 6 ;
   - `skip()` en tête du hook natif, avant `pcall` : un appel ignoré = `memory.readable` + `memory.read_i32`.
 - Conséquence : un ID mémorisé affiché **seul** (sans libellé) dans un texte natif de moins de 15 caractères n'est plus masqué par le hook natif (les hooks d'événement le masquent toujours).
+
+### Mesure de la 0.4.4 (2026-12-07, Ctrl+Shift+P après Reset)
+| En partie | Mod | Hook d'adresse `SetText` |
+|---|---|---|
+| `Tab` ouvert | 0,097 ms/frame (0,6 %, pire 0,75), 7527 appels/s | 0,085 ms (0,5 %, pire 0,39), 7467 appels/s |
+| `Tab` fermé | 0,028 ms/frame (0,2 %, pire 0,38), 369 appels/s | 0,018 ms (0,1 %, pire 0,18), 249 appels/s |
+
+`Tab` ouvert : 0,259 → 0,097 ms/frame par rapport à la 0.4.3 (−63 %). L'ID reste masqué (`ID partie : **********`). Les appels/s sont ceux du jeu (le tableau remet ses cases à chaque image) et restent tant que le hook est posé.
 
 ## Règle permanente pour TOUS les mods Tempest / Paladins (2026-12-07)
 1. **Documentation officielle d'abord** : relire https://docs.lowrezstudio.com/ et https://docs.lowrezstudio.com/mods/introduction (et les pages API utiles : `lua/api/tempest`, `lua/concepts`, `lua/api/memory`, `lua/limitations`) avant de coder. La doc ne décrit pas le profileur ni de critères de performance : la revue les applique quand même.

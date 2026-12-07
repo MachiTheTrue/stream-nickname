@@ -28,14 +28,14 @@ ui,streaming,privacy,quality-of-life
 
 ## Changelog (`--changelog`)
 ```
-First public version: local nickname on your own screen (menus, party, champion select, loading screen, scoreboard, chat, kill feed), 8 languages.
+First public version: local nickname on your own screen (menus, party, champion select, loading screen, scoreboard, chat, kill feed), match ID hidden on the scoreboard, 8 languages.
 ```
 
-## Commande de publication (à lancer par toi, après validation)
+## Commande de publication
 ```powershell
 $C = "C:\FiF Project\Tools\TempestStudio\1.0.0-alpha.10\tempest-cli.exe"
 $P = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1\dist\Paladins-StreamNickname-8.1-0.4.4.tempest"
-& $C mod publish $P --patch 8.1 --summary "Shows a nickname instead of your account and Steam name on your own screen only, for streams and screen shares. Local and visual, toggle any time. 8 languages." --tags "ui,streaming,privacy,quality-of-life" --changelog "First public version: local nickname on your own screen (menus, party, champion select, loading screen, scoreboard, chat, kill feed), 8 languages."
+& $C mod publish $P --patch 8.1 --summary "Shows a nickname instead of your account and Steam name on your own screen only, for streams and screen shares. Local and visual, toggle any time. 8 languages." --tags "ui,streaming,privacy,quality-of-life" --changelog "First public version: local nickname on your own screen (menus, party, champion select, loading screen, scoreboard, chat, kill feed), match ID hidden on the scoreboard, 8 languages." --repository "https://github.com/MachiTheTrue/stream-nickname"
 ```
 
 ## Message aux modérateurs
@@ -74,6 +74,7 @@ Changes after the 0.4.1 profile (cinnamonBE's advice: rewrite after the events, 
 - Match ID: the GFx object that showed it is remembered (memory only); turning the option off and on mid-match hides it again at once on that object, then 4 checks a second while the option is on (no per-frame work).
 - Checked with the Tempest profiler (Ctrl+Shift+P) in the main menu, champion select and in a match with Tab open and closed.
 - 0.4.3: in a match only the native SetText hook stays (the scoreboard sets its texts every frame with Tab open); the match ID label is read with lang.find in the engine's language (GetLanguage), then INT.
+- Measured in 0.4.4 (profiler, after Reset, in a match): Tab closed 0.028 ms/frame (0.2%); Tab open 0.097 ms/frame (0.6%) — the ~7,500 calls/s are the scoreboard's own SetText calls with Tab open, each skipped after two memory reads when too short.
 - 0.4.4: the native SetText hook skips, before any other work, a text shorter than the user's name or the match ID label plus 6 digits (the scoreboard sets its short cells every frame with Tab open).
 
 License: MIT with an acceptable-use clause (privacy only; no cheating, exploits, ban evasion, harassment, impersonation or illegal use). Thanks for reviewing!
