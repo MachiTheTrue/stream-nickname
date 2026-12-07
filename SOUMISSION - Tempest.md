@@ -16,9 +16,9 @@ longue est `src/README.md`, embarquée dans le `.tempest` et affichée par le La
 | Licence | MIT + clause d'usage (vie privée uniquement, ni triche ni usage illégal) (`src/LICENSE`) |
 | Paquet | `dist\Paladins-StreamNickname-8.1-0.4.4.tempest`, signé `machi-konno-v2` (`80AD2C078946FE3019DB48BCE76DD8DAD1490829`) |
 
-## Résumé (`--summary`, une ligne)
+## Résumé (`--summary`, une ligne, 140 caractères au plus)
 ```
-Shows a nickname instead of your account and Steam name on your own screen only, for streams and screen shares. Local and visual, toggle any time. 8 languages.
+Shows a nickname instead of your account and Steam name, on your own screen only, for streams and screen shares. 8 languages.
 ```
 
 ## Tags (`--tags`)
@@ -35,7 +35,7 @@ First public version: local nickname on your own screen (menus, party, champion 
 ```powershell
 $C = "C:\FiF Project\Tools\TempestStudio\1.0.0-alpha.10\tempest-cli.exe"
 $P = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1\dist\Paladins-StreamNickname-8.1-0.4.4.tempest"
-& $C mod publish $P --patch 8.1 --summary "Shows a nickname instead of your account and Steam name on your own screen only, for streams and screen shares. Local and visual, toggle any time. 8 languages." --tags "ui,streaming,privacy,quality-of-life" --changelog "First public version: local nickname on your own screen (menus, party, champion select, loading screen, scoreboard, chat, kill feed), match ID hidden on the scoreboard, 8 languages." --repository "https://github.com/MachiTheTrue/stream-nickname"
+& $C mod publish $P --patch 8.1 --summary "Shows a nickname instead of your account and Steam name, on your own screen only, for streams and screen shares. 8 languages." --tags "ui,streaming,privacy,quality-of-life" --changelog "First public version: local nickname on your own screen (menus, party, champion select, loading screen, scoreboard, chat, kill feed), match ID hidden on the scoreboard, 8 languages." --repository "https://github.com/MachiTheTrue/stream-nickname"
 ```
 
 ## Message aux modérateurs
