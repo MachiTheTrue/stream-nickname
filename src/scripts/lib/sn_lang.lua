@@ -468,12 +468,16 @@ L.current = "en"
 -- "auto" follows the language the game loaded its texts in: the engine's Object.GetLanguage ("FRA",
 -- "INT"...), which Paladins takes from Steam; lang.language() (the -language= start argument, else INT)
 -- when the engine gives none. A language the mod does not have is shown in English.
-function L.resolve(setting)
-	if NAMES[setting] then return setting end
+function L.game_code()
 	local engine = tempest.engine()
 	local code = engine and engine:GetLanguage()
 	if type(code) ~= "string" or code == "" then code = lang.language() end
-	return GAME[code:upper()] or "en"
+	return code:upper()
+end
+
+function L.resolve(setting)
+	if NAMES[setting] then return setting end
+	return GAME[L.game_code()] or "en"
 end
 
 function L.set(lang)

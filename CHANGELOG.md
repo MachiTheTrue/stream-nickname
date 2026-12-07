@@ -4,6 +4,13 @@ Target game build: **8.1.5839.0** (Wekono's Wake Hotfix 1). Author: **Machi Konn
 
 One `## X.Y.Z — YYYY-MM-DD` section per version, newest first. Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`); `src/manifest.toml` is the reference and `check-version.ps1` checks that every file says the same.
 
+## 0.4.3 — 2026-12-07
+The match ID is hidden in every game language, and fewer native hooks in a match.
+
+- **Match ID not hidden in a French (or other non-English) game:** since 0.4.1 the label was read with `lang.find` in Tempest's default language, which is the `-language=` start argument and otherwise English. A game in French showed `ID partie : 879551089`, which matched no label. The label is now read in the engine's language (`GetLanguage`, the same one the mod's windows use), then in English. In the game files, the C++ scoreboard formats `PALADINS_MATCH_ID` (message 804888) and sets it on its `MatchIDTF` text field through `UGFxObject::SetText`, which the native hook sees.
+- **Fewer native hooks in a match:** with Tab open, the scoreboard sets its texts every frame (about 8,000 calls a second on each native hook in 0.4.2). In a match only the native `SetText` stays (the match ID). `SetString` and the loading-card invoke are only hooked in the menus, before the match, and only with name masking on. With *Hide the match ID* alone, `SetText` is the only native hook.
+- **Tests:** a French game with every switch on from the menu, then a new match: the scoreboard's match ID is hidden, and only one native hook is left. French test rows repaired. **Tests:** 2942 checks.
+
 ## 0.4.2 — 2026-12-07
 Fixes from the in-game profile of 0.4.1 (Tempest profiler, Ctrl+Shift+P) and the match ID switch bug.
 

@@ -36,12 +36,13 @@ function M.label(message)
 	return label:lower()
 end
 
--- Reads the label from the game's localization: `find` is lang.find. The game's language comes first,
--- then English (the client falls back to it for languages it does not translate). Returns "lang" or
--- "fallback".
-function M.setup(find)
+-- Reads the label from the game's localization: `find` is lang.find, `codes` the languages to read,
+-- the game's own first (the engine's, as "FRA": Tempest's default is the -language= argument, often
+-- absent), then "INT" (the client falls back to English). Returns "lang" or "fallback".
+function M.setup(find, codes)
 	local labels, have = {}, {}
-	for _, row in ipairs({ find("NAME", M.KEY) or false, find("NAME", M.KEY, "INT") or false }) do
+	for _, code in ipairs(codes) do
+		local row = find("NAME", M.KEY, code)
 		local label = row and M.label(row.MESSAGE)
 		if label and not have[label] then
 			labels[#labels + 1], have[label] = label, true

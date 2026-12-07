@@ -17,7 +17,7 @@
 -- The account name and the platform (Steam) name are kept in memory for the session, never written
 -- to a file, the log or the mod's windows.
 
-local VERSION = "0.4.2"
+local VERSION = "0.4.3"
 local AUTHOR, DISCORD = "Machi Konno", "machi.konno"
 local COMMAND = "streamnick"
 local PLATFORM_EVERY = 10   -- seconds between two asks of the platform (Steam) name
@@ -66,7 +66,8 @@ local A = { cfg = cfg, S = S, view = nil, draft = cfg.nickname, shown = 0, hooks
 	game_language = "en", fonts = nil, cache = {}, cache_id = {}, cached = 0, active = false, next_pass = 0 }
 
 -- The match ID label, in the game's language, from the game's own localization.
-local id_label = MatchId.setup(lang.find)
+local id_language = L.game_code()
+local id_label = MatchId.setup(lang.find, { id_language, "INT" })
 
 local function save()
 	for k, v in pairs(Config.save(cfg)) do cfg[k] = v end
@@ -203,10 +204,13 @@ local function native_off()
 end
 native_off()   -- a hot reload: the previous run's native hooks are removed before new ones are set
 
--- Only the hooks the switches and the screen need (each call of a hook costs a round trip through Lua):
---   names (masking on): every event hook; with the game copies, the native SetText / SetString, and
---     INVOKE (the 5v5 loading card) until the match starts.
---   match ID: the GFx text event hooks and the native SetText / SetString (the scoreboard is C++).
+-- Only the hooks the switches and the screen need (each call of a hook costs a round trip through Lua;
+-- with Tab open the scoreboard sets its texts every frame, thousands of calls a second):
+--   names (masking on): every event hook; with the game copies, until the match starts, the native
+--     SetText, SetString and INVOKE (menus, party, champion select, the 5v5 loading card). In the
+--     match the names come from the rewritten player info and the event hooks.
+--   match ID: the GFx text event hooks and the native SetText (the C++ scoreboard sets "Match ID: %d"
+--     on its text field through UGFxObject::SetText).
 function sync_hooks()
 	local names, ids = cfg.enabled, cfg.match_id
 	if A.hooks and (not (names or ids) or A.hooks.names ~= names) then
@@ -223,7 +227,8 @@ function sync_hooks()
 		native_off()
 		return
 	end
-	local want = { SET_TEXT = true, SET_STRING = true, INVOKE = (copies and not S.in_match) or nil }
+	local menus = (copies and not S.in_match) or nil
+	local want = { SET_TEXT = true, SET_STRING = menus, INVOKE = menus }
 	if S.native then
 		local ok, why = Native.want(S.native, want)
 		if not ok then log("native text: %s", why) end
@@ -424,4 +429,4 @@ A.rebuild()
 if not cfg.onboarded then A.open("onboarding") end
 ui.on_draw(frame)
 log("loaded v%s (masking %s, %s or console '%s'; match ID label: %s)", VERSION, cfg.enabled and "on" or "off",
-	cfg.hotkey, COMMAND, id_label == "lang" and "from the game's localization" or "fallback")
+	cfg.hotkey, COMMAND, id_label == "lang" and ("from the game's localization, " .. id_language) or "fallback")

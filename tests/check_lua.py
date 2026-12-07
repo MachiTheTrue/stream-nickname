@@ -312,10 +312,10 @@ else:
 # The match ID label comes from the game's localization through the API, never from the mod's text.
 mid = FILES.get("lib/sn_matchid.lua", "")
 main = FILES.get("main.lua", "")
-if 'M.KEY = "PALADINS_MATCH_ID"' not in mid or 'find("NAME", M.KEY)' not in mid:
+if 'M.KEY = "PALADINS_MATCH_ID"' not in mid or 'find("NAME", M.KEY, code)' not in mid:
     err('lib/sn_matchid.lua : le libellé doit venir de lang.find("NAME", "PALADINS_MATCH_ID")')
-if "MatchId.setup(lang.find)" not in main:
-    err("main.lua : MatchId.setup(lang.find) manquant")
+if "MatchId.setup(lang.find, { id_language, \"INT\" })" not in main or "local id_language = L.game_code()" not in main:
+    err("main.lua : MatchId.setup(lang.find) dans la langue du moteur manquant")
 # (the only byte escape allowed: the no-break space, C2 A0, that may follow a label)
 if re.search(r"\\(?:1[2-9]\d|2[0-5]\d)", mid.replace("\\194\\160", "")) or re.search(r"[^\x00-\x7f]", mid):
     err("lib/sn_matchid.lua : texte non ASCII (traduction du jeu recopiée ?)")
@@ -344,7 +344,7 @@ if not chat_every or float(chat_every.group(1)) < 1:
 for want, what in (
     (r"A\.chat_due = true", "main.lua : relecture du chat déclenchée par l'événement AddChatMsg"),
     (r"if h\.chat then o\.on_chat\(\) end", "lib/sn_hooks.lua : AddChatMsg signale la nouvelle ligne"),
-    (r"INVOKE = \(copies and not S\.in_match\) or nil", "main.lua : hook de la carte de chargement retiré en match"),
+    (r"local menus = \(copies and not S\.in_match\) or nil", "main.lua : hooks natifs des menus retirés en match"),
     (r"A\.ids_due = true", "main.lua : ID de partie remasqué après un changement d'option"),
 ):
     if not re.search(want, main + FILES.get("lib/sn_hooks.lua", "")):

@@ -213,7 +213,7 @@ LANG_ARG = "INT"
 -- lang.find(field, value, ext): rows of the game's Lang_<EXT>.dat; LANG_ROWS[ext][value] = MESSAGE
 -- (ext nil = the game's language, LANG_GAME). LANG_FINDS counts the lookups.
 LANG_GAME, LANG_FINDS = "INT", 0
-LANG_ROWS = { INT = { PALADINS_MATCH_ID = "Match ID: %d" }, FRA = { PALADINS_MATCH_ID = "ID partie94p: %d" } }
+LANG_ROWS = { INT = { PALADINS_MATCH_ID = "Match ID: %d" }, FRA = { PALADINS_MATCH_ID = "ID partie\194\160: %d" } }
 lang = {
 	language = function() return LANG_ARG end,
 	find = function(field, value, ext)
@@ -819,7 +819,7 @@ do
 		local saved = LANG_ROWS
 		LANG_ROWS = rows or saved
 		local finds = LANG_FINDS
-		local source = M.setup(lang.find)
+		local source = M.setup(lang.find, { game, "INT" })
 		local looked = LANG_FINDS - finds
 		LANG_ROWS, LANG_GAME = saved, "INT"
 		return source, looked
@@ -834,7 +834,7 @@ do
 	source = setup_for("FRA")
 	eq(source, "lang", "French label read with lang.find")
 	eq(#M.labels, 2, "the game's language first, then English")
-	eq((M.mask("ID partie94p: 987654321", {})), "ID partie94p: *********", "French label (no-break space)")
+	eq((M.mask("ID partie\194\160: 987654321", {})), "ID partie\194\160: *********", "French label (no-break space)")
 	eq((M.mask("Match ID: 987654321", {})), "Match ID: *********", "English kept as a second label")
 	local rows = {
 		DEU = { PALADINS_MATCH_ID = "Match-ID: %d" }, RUS = { PALADINS_MATCH_ID = "ID 8888~9X9]8~: %d" },
@@ -1039,7 +1039,7 @@ eq(W.self_ui.m_sName, REAL, "copies restored")
 draw()
 eq(W.pri.PlayerName, REAL, "copies stay restored")
 check(hook_count() > 0, "hooks still active")
-eq(native_count(), 2, "game copies off: only the native SetText / SetString stay, for the match ID")
+eq(native_count(), 1, "game copies off: only the native SetText stays, for the match ID")
 check(native_hook("INVOKE") == nil, "the loading card hook removed with the game copies")
 check(not shown("Menus, chat and loading screen:"), "status no longer mentions the native text hooks")
 MOCK.toggle["Also mask menus, chat and the loading screen"] = true
@@ -1147,7 +1147,7 @@ do
 	for _ = 1, 20 do draw() end
 	eq(P.copy_passes - c1, 0, "masking off: no pass over the game copies")
 	eq(hook_count(), #Hooks.TEXT, "masking off, match ID on: the GFx text hooks only")
-	eq(native_count(), 2, "masking off, match ID on: native SetText / SetString only")
+	eq(native_count(), 1, "masking off, match ID on: native SetText only")
 	CMDS.streamnick(PC, "on", { "on" })
 	draw()
 	draw()
@@ -1159,7 +1159,7 @@ MOCK.toggle["Mask my name on screen"] = true
 draw()
 eq(CONFIG_FILE.enabled, false, "saved: off")
 eq(hook_count(), #Hooks.TEXT, "name hooks removed, the GFx text hooks stay for the match ID")
-eq(native_count(), 2, "native text hooks: SetText / SetString stay for the match ID")
+eq(native_count(), 1, "native text hooks: SetText stays for the match ID")
 eq(W.self_ui.m_sName, REAL, "copies restored")
 eq(TOASTS[#TOASTS], "Stream Nickname: off", "toast says off")
 draw()
@@ -1197,8 +1197,8 @@ do
 	draw()
 	W.pc.Pawn = Obj {}   -- in the match
 	draw()
-	eq(native_count(), 2, "in the match: the loading card hook (INVOKE) is removed")
-	check(native_hook("INVOKE") == nil and native_hook("SET_TEXT") ~= nil, "SetText / SetString stay")
+	eq(native_count(), 1, "in the match: the menu hooks (SetString, INVOKE) are removed")
+	check(native_hook("INVOKE") == nil and native_hook("SET_STRING") == nil and native_hook("SET_TEXT") ~= nil, "SetText stays")
 	local said = false
 	for _, l in ipairs(LOG) do said = said or l:find("match started", 1, true) ~= nil end
 	check(said, "log says the match started (no name, no ID)")
@@ -1222,7 +1222,7 @@ do
 	eq(B.text, RAW, "names back on, match ID option still off: the number stays")
 	toggle(ID)
 	eq(B.text, HIDDEN, "match ID option back on: hidden again at once, without the game setting it again")
-	eq(native_count(), 2, "still in the match: no loading card hook")
+	eq(native_count(), 1, "still in the match: no menu hook")
 
 	-- the other order: the match ID first, then the names
 	toggle(ID)
@@ -1422,6 +1422,46 @@ CONFIG_FILE = { enabled = true, nickname = "Nick", onboarded = true, hotkey = "C
 HOOKS, KEYS, CMDS = {}, {}, {}
 dofile("src/scripts/main.lua")
 check(KEYS["Ctrl+Shift+N"] ~= nil and KEYS["Ctrl+K"] == nil, "a reserved shortcut on disk falls back to the default")
+
+section("main: switches on in the menu, French game, next match")
+do
+	local saved_cfg, saved_pc = CONFIG_FILE, PC
+	-- the game runs in French (the engine's language); Tempest's own language stays INT (no -language=)
+	LANG_CODE, LANG_GAME = "FRA", "INT"
+	CONFIG_FILE = { enabled = true, nickname = "Nick", onboarded = true, game_copies = true, match_id = true }
+	HOOKS, KEYS, CMDS = {}, {}, {}
+	PC = world().pc
+	dofile("src/scripts/main.lua")
+	draw()
+	local said = false
+	for _, l in ipairs(LOG) do said = said or l:find("match ID label: from the game's localization, FRA", 1, true) ~= nil end
+	check(said, "the label is read in the engine's language (FRA), not Tempest's default")
+	eq(native_count(), 3, "menu: native SetText, SetString and the loading card")
+
+	-- the next match: a new world (loading screen), then the pawn
+	local match = world()
+	PC = match.pc
+	draw()
+	eq(native_count(), 3, "loading screen: the three native hooks")
+	match.pc.Pawn = Obj {}
+	draw()
+	eq(native_count(), 1, "in the match: only the native SetText (the scoreboard)")
+	check(native_hook("SET_TEXT") ~= nil, "SetText kept for the match ID")
+
+	-- Tab: the C++ scoreboard sets "ID partie : <number>" on its text field, every frame
+	local tf = Gfx("")
+	local function scoreboard(text)
+		local f = fstr(text)
+		native_hook("SET_TEXT").fn(function() return 0 end, tf:ptr(), f)
+		return WSTR[MEM[f]]
+	end
+	eq(scoreboard("ID partie\194\160: 879551089"), "ID partie\194\160: *********", "French scoreboard: the match ID hidden")
+	eq(scoreboard("ID partie\194\160: 879551089"), "ID partie\194\160: *********", "set again next frame: still hidden")
+	eq(scoreboard("Match ID: 879551089"), "Match ID: *********", "English label still known")
+	eq(match.pri.PlayerName, "Nick", "the scoreboard names come from the rewritten player info")
+
+	CONFIG_FILE, PC, LANG_CODE = saved_cfg, saved_pc, "INT"
+end
 
 section("languages")
 local L = require("lib.sn_lang")
