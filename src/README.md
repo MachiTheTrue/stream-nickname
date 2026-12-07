@@ -38,7 +38,7 @@ game writes it again. Match history and profiles are not covered.
 ## Match ID
 The scoreboard (Tab) shows the match ID, which match-history sites can use to list every player of
 the match. The option **"Hide the match ID"** (on by default, while masking is on) shows asterisks
-instead of the number, in every game language. No fake number is shown (it could belong to a real
+instead of the number; the label is read from the game's own localization (lang.find). No fake number is shown (it could belong to a real
 match of other players). Match IDs are kept in memory only, never written to the log or the settings.
 
 ## Keys, commands, languages

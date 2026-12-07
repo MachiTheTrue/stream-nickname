@@ -78,8 +78,10 @@ end
 
 -- Chat lines kept by the UI data (m_UIDataManager.m_Chat.m_AllChatData[].ChatData[], TgChatData): the
 -- chat windows are redrawn from them. Own lines carry the account name as m_sSender; any line can quote
--- it in m_sMessage. Read a few times per second only (there can be many lines), see main.lua.
-function G.chat_slots(pc)
+-- it in m_sMessage. New lines are added at the end, so only the last `tail` lines of each channel are
+-- read (nil = every line, once when masking starts or the name or nickname changes, see main.lua):
+-- the cost stays the same however long the chat grows.
+function G.chat_slots(pc, tail)
 	local out = {}
 	local dm = field(field(field(pc, "myHUD"), "m_pMovie"), "m_UIDataManager")
 	local all = field(field(dm, "m_Chat"), "m_AllChatData")
@@ -87,7 +89,9 @@ function G.chat_slots(pc)
 	for _, channel in all:items() do
 		local lines = channel and channel.ChatData
 		if lines then
-			for _, cd in lines:items() do
+			local n = #lines
+			for i = tail and math.max(1, n - tail + 1) or 1, n do
+				local cd = lines[i]
 				if cd and cd:has("m_sSender") then
 					out[#out + 1] = { o = cd, prop = "m_sSender", kind = "pri" }
 					if cd:has("m_sMessage") then out[#out + 1] = { o = cd, prop = "m_sMessage", kind = "tagged" } end

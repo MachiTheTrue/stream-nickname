@@ -1,28 +1,59 @@
--- Stream Nickname: the match ID on its way to the screen. Pure Lua, no game and no Tempest call.
+-- Stream Nickname: the match ID on its way to the screen. No game call; the label comes from the
+-- game's localization through Tempest's lang API (M.setup, once at load).
 --
--- The scoreboard (Tab) shows "Match ID: 1234567890" (the game's PALADINS_MATCH_ID text, formatted by
--- the game's script before it is handed to Scaleform). Public match-history sites take that number
--- and list every player of the match, so a viewer could find the account from it. mask() replaces
--- the digits after the label with asterisks of the same length. A fake number is never shown: it
--- could be the ID of a real match of other players.
+-- The scoreboard (Tab) shows the game's PALADINS_MATCH_ID message ("Match ID: %d" in English),
+-- formatted by the game's script before it reaches Scaleform. Match-history sites list every player
+-- of a match from that number. mask() replaces the digits after the label with asterisks of the same
+-- length. A fake number is never shown: it could be the ID of a real match of other players.
 --
 -- A number seen after the label is remembered for the session (memory only, never written to the
 -- settings file or the log), so the same number shown alone on another screen is hidden too.
 
 local M = {}
 
-M.MIN_DIGITS = 6   -- shorter numbers are never remembered (scores, gold, levels...)
+M.KEY = "PALADINS_MATCH_ID"
+M.FALLBACK = "Match ID:"   -- only when the game's localization gives no usable message
+M.MIN_DIGITS = 6           -- shorter numbers are never remembered (scores, gold, levels...)
 M.MAX_SEEN = 20
 
--- The label in each of the game's languages (Lang_*.json, PALADINS_MATCH_ID, without "%d"), with
--- upper-case copies for the scripts lower() cannot fold. ASCII letters are compared case-insensitively.
-M.LABELS = {
-	"match id:", "match-id:", "id partie\194\160:", "id partie :", "id partie:", "id de partida:",
-	"id da partida:", "identyfikator meczu:", "\232\169\166\229\144\136id:",          -- 試合ID:
-	"id \208\188\208\176\209\130\209\135\208\176:", "id \208\156\208\144\208\162\208\167\208\144:",   -- ID матча / МАТЧА
-	"kar\197\159\196\177la\197\159ma kimli\196\159i:",                                   -- Karşılaşma Kimliği:
-	"kar\197\158ila\197\158ma k\196\176ml\196\176\196\158\196\176:",                    -- KARŞILAŞMA KİMLİĞİ:
-}
+M.labels = { M.FALLBACK:lower() }
+
+-- "Match ID: %d" -> "match id:" (the text before %d, without trailing spaces), or nil.
+function M.label(message)
+	if type(message) ~= "string" then return nil end
+	local label = message:match("^(.-)%%d")
+	if not label then return nil end
+	while true do
+		if label:sub(-2) == "\194\160" then
+			label = label:sub(1, -3)
+		elseif label:find("%s$") then
+			label = label:sub(1, -2)
+		else
+			break
+		end
+	end
+	if label == "" then return nil end
+	return label:lower()
+end
+
+-- Reads the label from the game's localization: `find` is lang.find. The game's language comes first,
+-- then English (the client falls back to it for languages it does not translate). Returns "lang" or
+-- "fallback".
+function M.setup(find)
+	local labels, have = {}, {}
+	for _, row in ipairs({ find("NAME", M.KEY) or false, find("NAME", M.KEY, "INT") or false }) do
+		local label = row and M.label(row.MESSAGE)
+		if label and not have[label] then
+			labels[#labels + 1], have[label] = label, true
+		end
+	end
+	if #labels == 0 then
+		M.labels = { M.FALLBACK:lower() }
+		return "fallback"
+	end
+	M.labels = labels
+	return "lang"
+end
 
 -- Index of the first byte after the spaces (and no-break spaces, UTF-8 C2 A0) that start at i.
 local function skip_spaces(s, i)
@@ -35,10 +66,6 @@ local function skip_spaces(s, i)
 			return i
 		end
 	end
-end
-
-local function hidden(digits)
-	return string.rep("*", #digits)
 end
 
 local function remember(seen, digits)
@@ -56,7 +83,7 @@ function M.mask(s, seen)
 	if type(s) ~= "string" or not s:find("%d%d%d%d%d") then return s, false end
 	local low = s:lower()
 	local hits = {}
-	for _, label in ipairs(M.LABELS) do
+	for _, label in ipairs(M.labels) do
 		local pos = 1
 		while true do
 			local _, e = low:find(label, pos, true)
@@ -87,7 +114,7 @@ function M.mask(s, seen)
 	for _, h in ipairs(hits) do
 		if h[1] >= last then
 			out[#out + 1] = s:sub(last, h[1] - 1)
-			out[#out + 1] = hidden(s:sub(h[1], h[2]))
+			out[#out + 1] = string.rep("*", h[2] - h[1] + 1)
 			last = h[2] + 1
 		end
 	end

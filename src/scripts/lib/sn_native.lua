@@ -33,11 +33,12 @@ N.ARG_TEXT = 0x10
 N.MAX_ARGS = 32
 N.MAX_CHARS = 1024
 
--- FString at `addr` (Data, Num with the NUL, Max) -> text, or nil.
-local function fstring(addr)
+-- FString at `addr` (Data, Num with the NUL, Max) -> text, or nil. A text shorter than `min`
+-- characters (it cannot hold a masked name or a match ID) is never read.
+local function fstring(addr, min)
 	if not memory.readable(addr, 16) then return nil end
 	local data, num = memory.read_ptr(addr), memory.read_i32(addr + 8)
-	if data == 0 or num < 2 or num > N.MAX_CHARS then return nil end
+	if data == 0 or num < 2 or num > N.MAX_CHARS or num - 1 < (min or 1) then return nil end
 	if not memory.readable(data, num * 2) then return nil end
 	-- the text ends at its NUL; num * 2 covers `max` read as characters or as bytes
 	return memory.read_wstr(data, num * 2)
@@ -95,12 +96,14 @@ N.TARGETS = {
 }
 
 -- One call of a hooked function: rewrites each text that holds a masked name. Returns the label when
--- a text was rewritten.
+-- a text was rewritten. st.min_units (see N.tune) skips every call at once while there is nothing to
+-- mask, and every text too short to hold what is masked, before its characters are read.
 function N.rewrite(st, target, mask, ...)
+	if st.min_units == math.huge then return nil end
 	local texts, label = N.TARGETS[target].texts(...)
 	local hit = nil
 	for _, addr in ipairs(texts) do
-		local text = fstring(addr)
+		local text = fstring(addr, st.min_units)
 		if text then
 			local masked, changed = mask(text)
 			if changed then
@@ -117,7 +120,7 @@ end
 -- or nil and the reason.
 function N.enable(mask, log)
 	if tempest.status().arch ~= "x64" then return nil, "Win64 client only" end
-	local st = { fn = {}, ids = {}, seen = {}, rewritten = 0, errors = 0 }
+	local st = { fn = {}, ids = {}, seen = {}, rewritten = 0, errors = 0, min_units = math.huge }
 	for name, sig in pairs(N.SIGS) do
 		local hits = memory.scan(sig, 2)
 		if #hits ~= 1 then return nil, string.format("signature %s matched %d times", name, #hits) end
@@ -145,6 +148,11 @@ function N.enable(mask, log)
 		st.ids[target] = id
 	end
 	return st
+end
+
+-- The shortest text worth reading, in characters: math.huge while there is nothing to mask.
+function N.tune(st, min_units)
+	if st then st.min_units = min_units end
 end
 
 -- Remove the hooks of `st` that are still installed (a hot reload may already have removed them): only

@@ -4,6 +4,15 @@ Target game build: **8.1.5839.0** (Wekono's Wake Hotfix 1). Author: **Machi Konn
 
 One `## X.Y.Z — YYYY-MM-DD` section per version, newest first. Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`); `src/manifest.toml` is the reference and `check-version.ps1` checks that every file says the same.
 
+## 0.4.1 — 2026-12-07
+Fixes from the Tempest review of 0.4.0: cost per frame and per text, the match ID label from the game.
+
+- **Match ID label:** read from the game's localization with `lang.find("NAME", "PALADINS_MATCH_ID")` (the game's language, then English); the translations copied into the mod are gone. `Match ID:` is only a fallback when the localization gives no usable message.
+- **Text hooks (SetText / SetString, event and native):** every result is cached (the interface sets the same texts again and again; the cache is cleared when the names, the nickname or an option change, and kept under 256 texts); the hooks return at once when there is nothing to mask; the native hooks skip a text too short to hold the account name or a match ID before reading it.
+- **on_draw:** the pass over the game's copies of the name runs at most every 0.25 s instead of every frame (and at once after a change); nothing runs while masking is off.
+- **Chat:** only the 10 newest lines of each channel are read; every line is read once only when masking starts or the name, the nickname or the copies option changes. The cost no longer grows with the chat.
+- **Checks:** `check_lua.py` refuses copied game texts in `sn_matchid.lua` and checks the cache, the early return, the throttled pass, the chat tail and the native length filter. New tests: `lang.find` lookup and fallbacks, cache hits, passes per second, chat reads with 500 lines. **Tests:** 2001 checks.
+
 ## 0.4.0 — 2026-12-05
 Match ID protection and a privacy-only license.
 

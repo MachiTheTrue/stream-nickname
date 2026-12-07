@@ -73,15 +73,27 @@ local function Obj(fields, extra)
 	})
 end
 
--- Arr: a TArray view, iterated with :items() like the real one.
+-- Arr: a TArray view (userdata, like the real one): :items(), #arr and arr[i]. READS counts the
+-- elements read, to check that the chat passes do not grow with the chat.
+READS = 0
 local function Arr(list)
-	return setmetatable({}, { __index = { items = function()
+	local u = newproxy(true)
+	local mt = getmetatable(u)
+	local function items()
 		local i = 0
 		return function()
 			i = i + 1
-			if i <= #list then return i, list[i] end
+			if i <= #list then READS = READS + 1 return i, list[i] end
 		end
-	end } })
+	end
+	mt.__len = function() return #list end
+	mt.__index = function(_, k)
+		if k == "items" then return items end
+		if k == "list" then return list end
+		READS = READS + 1
+		return list[k]
+	end
+	return u
 end
 
 local function world()
@@ -180,7 +192,24 @@ tempest.status = function() return { arch = ARCH } end
 ARCH = "x64"
 -- lang.language(): the -language= start argument, else INT (used when the engine gives no language)
 LANG_ARG = "INT"
-lang = { language = function() return LANG_ARG end }
+-- lang.find(field, value, ext): rows of the game's Lang_<EXT>.dat; LANG_ROWS[ext][value] = MESSAGE
+-- (ext nil = the game's language, LANG_GAME). LANG_FINDS counts the lookups.
+LANG_GAME, LANG_FINDS = "INT", 0
+LANG_ROWS = { INT = { PALADINS_MATCH_ID = "Match ID: %d" }, FRA = { PALADINS_MATCH_ID = "ID partie94p: %d" } }
+lang = {
+	language = function() return LANG_ARG end,
+	find = function(field, value, ext)
+		assert(field == "NAME", "rows are looked up by NAME")
+		LANG_FINDS = LANG_FINDS + 1
+		local msg = (LANG_ROWS[ext or LANG_GAME] or {})[value]
+		if msg == nil then return nil end
+		return { NAME = value, MESSAGE = msg, MSG_ID = 1 }
+	end,
+}
+-- os.clock: each draw() moves it by CLOCK_STEP seconds (1 s: every throttled pass runs once per draw).
+CLOCK, CLOCK_STEP = 1000, 1
+local REAL_CLOCK = os.clock   -- kept for the informative timing at the end
+os.clock = function() return CLOCK end
 
 -- ------------------------------------------------------------------ memory mock (lib/sn_native.lua)
 -- A flat fake address space: typed cells (ptr, i32, u8) and UTF-16 strings stored as Lua strings.
@@ -411,6 +440,7 @@ ui = {
 -- Every string that left the mod this run: log, toasts, config file, windows.
 local EVERYTHING = {}
 local function draw()
+	CLOCK = CLOCK + CLOCK_STEP
 	reset_frame()
 	DRAW()
 	check(MOCK.disabled == 0, "begin_disabled / end_disabled balanced")
@@ -636,6 +666,19 @@ do
 		local r = native_hook("SET_TEXT").fn(function() return 0 end, 0x9000, f)
 		return WSTR[MEM[f]], r
 	end
+	-- cost: nothing is read until main.lua says what is worth reading (Native.tune)
+	local wreads, read_wstr = 0, memory.read_wstr
+	memory.read_wstr = function(a) wreads = wreads + 1 return read_wstr(a) end
+	eq(st.min_units, math.huge, "before tuning: nothing to mask")
+	eq(set_text("Hello " .. REAL), "Hello " .. REAL, "untuned: the call goes on untouched")
+	eq(wreads, 0, "untuned: no text read at all")
+	Native.tune(st, #REAL)
+	eq(set_text("68"), "68", "a text shorter than the shortest name is left alone")
+	eq(wreads, 0, "a text too short to hold a name is never read")
+	eq(set_text("Hi " .. REAL), "Hi Nick", "a longer text is read and masked")
+	eq(wreads, 1, "one read for that text")
+	memory.read_wstr = read_wstr
+	Native.tune(st, 2)
 	local function set_string(text)
 		local m, f = fstr("htmlText"), fstr(text)
 		native_hook("SET_STRING").fn(function() return 0 end, 0x9000, m, f)
@@ -652,7 +695,7 @@ do
 	local v, member = set_string(STEAM .. ": gg")
 	eq(v, "Nick: gg", "SetString: the Steam name masked in a chat line")
 	eq(member, "htmlText", "SetString: the member name untouched")
-	eq(st.rewritten, 3, "three texts rewritten")
+	eq(st.rewritten, 4, "four texts rewritten (one in the cost checks)")
 
 	-- the transition movie's invoke (5v5 loading screen card): every string argument is looked at
 	local function invoke(method, list)
@@ -690,6 +733,7 @@ do
 	eq(native_count(), 0, "hooks removed")
 	local longer = Text.context({ "Al" }, "A much longer name")
 	st = Native.enable(function(s) return Text.mask(s, longer) end, lg)
+	Native.tune(st, 2)
 	eq(set_text("Al"), "A much longer name", "a nickname longer than the account name fits (engine copy)")
 
 	-- the engine copy raises: the buffers are still released, the error is counted, the call goes on
@@ -724,15 +768,47 @@ end
 section("sn_matchid: the match ID on screen")
 do
 	local M = require("lib.sn_matchid")
+	-- the label comes from the game's localization (lang.find), never from the mod's own text
+	local function setup_for(game, rows)
+		LANG_GAME = game
+		local saved = LANG_ROWS
+		LANG_ROWS = rows or saved
+		local finds = LANG_FINDS
+		local source = M.setup(lang.find)
+		local looked = LANG_FINDS - finds
+		LANG_ROWS, LANG_GAME = saved, "INT"
+		return source, looked
+	end
+	local source, looked = setup_for("INT")
+	eq(source, "lang", "label read with lang.find")
+	eq(looked, 2, "lang.find asked for the game's language and English")
+	eq(M.labels[1], "match id:", "English label from the game's message")
 	local seen = {}
 	eq((M.mask("Match ID: 1234567890", seen)), "Match ID: **********", "English label")
 	eq((M.mask("MATCH ID: 1234567890", {})), "MATCH ID: **********", "upper-case label")
-	eq((M.mask("ID partie\194\160: 987654321", {})), "ID partie\194\160: *********", "French label (no-break space)")
+	source = setup_for("FRA")
+	eq(source, "lang", "French label read with lang.find")
+	eq(#M.labels, 2, "the game's language first, then English")
+	eq((M.mask("ID partie94p: 987654321", {})), "ID partie94p: *********", "French label (no-break space)")
+	eq((M.mask("Match ID: 987654321", {})), "Match ID: *********", "English kept as a second label")
+	local rows = {
+		DEU = { PALADINS_MATCH_ID = "Match-ID: %d" }, RUS = { PALADINS_MATCH_ID = "ID 8888~9X9]8~: %d" },
+		JPN = { PALADINS_MATCH_ID = "9v9d^ID: %d" }, INT = { PALADINS_MATCH_ID = "Match ID: %d" },
+	}
+	setup_for("DEU", rows)
 	eq((M.mask("Match-ID: 55555555", {})), "Match-ID: ********", "German label")
-	eq((M.mask("ID de partida: 123456", {})), "ID de partida: ******", "Spanish label")
-	eq((M.mask("\232\169\166\229\144\136ID: 7654321", {})), "\232\169\166\229\144\136ID: *******", "Japanese label")
-	eq((M.mask("ID \208\188\208\176\209\130\209\135\208\176: 1234567", {})), "ID \208\188\208\176\209\130\209\135\208\176: *******", "Russian label")
-	eq((M.mask("Kar\197\159\196\177la\197\159ma Kimli\196\159i: 1234567", {})), "Kar\197\159\196\177la\197\159ma Kimli\196\159i: *******", "Turkish label")
+	setup_for("RUS", rows)
+	eq((M.mask("ID 8888~9X9]8~: 1234567", {})), "ID 8888~9X9]8~: *******", "Russian label")
+	setup_for("JPN", rows)
+	eq((M.mask("9v9d^ID: 7654321", {})), "9v9d^ID: *******", "Japanese label")
+	-- fallback: no row, an empty message, a message without %d
+	eq((setup_for("POL", {})), "fallback", "no row at all: fallback")
+	eq(M.labels[1], "match id:", "fallback label")
+	eq((M.mask("Match ID: 1234567", {})), "Match ID: *******", "fallback still masks the English label")
+	eq((setup_for("INT", { INT = { PALADINS_MATCH_ID = "" } })), "fallback", "empty message: fallback")
+	eq((setup_for("INT", { INT = { PALADINS_MATCH_ID = "Match ID" } })), "fallback", "message without %d: fallback")
+	eq(M.label("   %d"), nil, "a message with nothing before %d gives no label")
+	setup_for("INT")
 	local plain, changed = M.mask("Gold 798638, level 68", {})
 	check(plain == "Gold 798638, level 68" and not changed, "numbers without the label are left alone")
 	eq(seen[1], "1234567890", "the match ID is remembered for the session")
@@ -922,6 +998,80 @@ MOCK.toggle["Hide the match ID"] = true
 draw()
 eq(CONFIG_FILE.match_id, true, "saved: match ID hidden again")
 eq(#shared.streamnick.match_ids, 1, "the match ID is kept in memory only")
+
+section("main: cost per text and per frame")
+do
+	local P = shared.streamnick.perf
+	-- the same text set again and again (a scoreboard row every frame): masked once, then a lookup
+	local m0, h0 = P.masks, P.cache_hits
+	for _ = 1, 100 do
+		local row = { S = REAL .. " 12/3/4" }
+		hook_for("GFxUI.GFxObject.SetString").fn(nil, row)
+		assert(row.S == "Other 12/3/4")
+	end
+	eq(P.masks - m0, 1, "a text seen 100 times is masked once")
+	eq(P.cache_hits - h0, 99, "the 99 other times are cache hits")
+	m0 = P.masks
+	for _ = 1, 50 do hook_for("GFxUI.GFxObject.SetText").fn(nil, { Text = "PLAY" }) end
+	eq(P.masks - m0, 1, "a text without a name is checked once too")
+	-- the cache is emptied when the result can change
+	MOCK.toggle["Hide the match ID"] = true
+	draw()
+	local sb3 = { S = "Match ID: 1234567890" }
+	hook_for("GFxUI.GFxObject.SetString").fn(nil, sb3)
+	eq(sb3.S, "Match ID: 1234567890", "option off: a cached result is not reused")
+	MOCK.toggle["Hide the match ID"] = true
+	draw()
+	sb3 = { S = "Match ID: 1234567890" }
+	hook_for("GFxUI.GFxObject.SetString").fn(nil, sb3)
+	eq(sb3.S, "Match ID: **********", "option on again: masked again")
+	-- the cache stays bounded
+	for i = 1, 600 do hook_for("GFxUI.GFxObject.SetText").fn(nil, { Text = "line " .. i }) end
+	local row = { S = REAL }
+	hook_for("GFxUI.GFxObject.SetString").fn(nil, row)
+	eq(row.S, "Other", "still masked after the cache was emptied for its size")
+
+	-- the game copies are not walked every frame: at most one pass every 0.25 s
+	CLOCK_STEP = 0.01
+	local c0 = P.copy_passes
+	for _ = 1, 100 do draw() end   -- one second at 100 frames per second
+	check(P.copy_passes - c0 >= 3 and P.copy_passes - c0 <= 5, "about 4 passes in 1 s at 100 fps, not 100 (" .. (P.copy_passes - c0) .. ")")
+	CLOCK_STEP = 1
+
+	-- the chat: a long history costs the same as a short one
+	local lines = W.movie.m_UIDataManager.m_Chat.m_AllChatData[1].ChatData.list
+	for i = 1, 500 do lines[#lines + 1] = Obj { m_sSender = "Buddy", m_sMessage = "line " .. i } end
+	draw()
+	local l0 = P.chat_lines
+	draw()
+	check(P.chat_lines - l0 <= 20, "a chat pass reads the newest lines only (" .. (P.chat_lines - l0) .. " slots for 502 lines)")
+	lines[#lines + 1] = Obj { m_sSender = REAL, m_sMessage = "hello" }
+	draw()
+	eq(lines[#lines].m_sSender, "Other", "a new chat line is masked")
+	lines[1].m_sSender = REAL   -- an old line the game wrote back with the real name
+	CMDS.streamnick(PC, "off", { "off" })
+	draw()
+	CMDS.streamnick(PC, "on", { "on" })
+	draw()
+	draw()
+	eq(lines[1].m_sSender, "Other", "masking turned on: every line is read once")
+	l0 = P.chat_lines
+	draw()
+	check(P.chat_lines - l0 <= 20, "then the newest lines only again")
+
+	-- nothing to do: the frame does no game work
+	CMDS.streamnick(PC, "off", { "off" })
+	draw()
+	local c1 = P.copy_passes
+	for _ = 1, 20 do draw() end
+	eq(P.copy_passes - c1, 0, "masking off: no pass over the game copies")
+	local plain = { S = REAL }
+	eq(hook_count(), 0, "masking off: no text hook at all")
+	CMDS.streamnick(PC, "on", { "on" })
+	draw()
+	draw()
+	while #lines > 2 do table.remove(lines) end
+end
 
 section("main: masking off and on")
 MOCK.toggle["Mask my name on screen"] = true
@@ -1197,6 +1347,33 @@ for _, code in ipairs({ "de", "it", "ru", "zh", "ja", "ko" }) do
 	draw()
 end
 CONFIG_FILE.language = "auto"
+
+section("timing (informative, this PC, game's Lua 5.1 without the game)")
+do
+	-- 20 scoreboard-like texts set 500 times each (10,000 calls): the old path (every text masked
+	-- every time) against the current path (the hook with its cache).
+	local Text = require("lib.sn_text")
+	local M = require("lib.sn_matchid")
+	local m = Text.context({ REAL, STEAM }, "Nick", "CLAN")
+	local texts = {}
+	for i = 1, 19 do texts[i] = "Player" .. i .. "  " .. (i * 7) .. "/" .. i .. "/" .. (i * 3) end
+	texts[20] = "Match ID: 1234567890"
+	local seen = {}
+	local t0 = REAL_CLOCK()
+	for _ = 1, 500 do
+		for i = 1, 20 do M.mask((Text.mask(texts[i], m)), seen) end
+	end
+	local old = (REAL_CLOCK() - t0) * 1000
+	local hook = hook_for("GFxUI.GFxObject.SetString").fn
+	t0 = REAL_CLOCK()
+	for _ = 1, 500 do
+		for i = 1, 20 do hook(nil, { S = texts[i] }) end
+	end
+	local new = (REAL_CLOCK() - t0) * 1000
+	note(string.format("INFO 10,000 texts: %.1f ms without the cache, %.1f ms with it, i.e. %.4f -> %.4f ms per text",
+		old, new, old / 10000, new / 10000))
+	check(new < old, "the cached hook path is faster than masking every text")
+end
 
 section("privacy")
 for _, s in ipairs(LOG) do EVERYTHING[#EVERYTHING + 1] = s end

@@ -6,11 +6,11 @@ Notes techniques : audit des écrans, architecture, limites, tests et validation
 |---|---|
 | Nom affiché | **Stream Nickname** (commande `streamnick`, préfixe de log `[streamnick]`) |
 | id | `paladins-streamnickname-81` |
-| Version | 0.4.0 (voir [CHANGELOG.md](CHANGELOG.md)) |
+| Version | 0.4.1 (voir [CHANGELOG.md](CHANGELOG.md)) |
 | Auteur | Machi Konno (Discord : machi.konno) |
 | Type | Mod Lua, dépend de `tempest-scripting>=1.1.0` |
 | Portée | **une seule fonction** : le nom du compte du joueur local remplacé par un pseudo sur l'écran de ce PC |
-| État | `check_lua.py` OK, `run_lua_tests.ps1` 1574/1574 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Non vérifié en jeu** : voir [À valider en jeu](#à-valider-en-jeu) |
+| État | `check_lua.py` OK, `run_lua_tests.ps1` 2001/2001 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Non vérifié en jeu** : voir [À valider en jeu](#à-valider-en-jeu) |
 
 ## Audit (build 8.1.5839.0)
 Sources : `types/tempest.d.lua` (Tempest Scripting 1.1.0), chaînes de `Tempest.Scripting32.dll`, listes d'exports `Work\Extracted\8.1.5839.0\upk\*_ls.txt` et `upk ls` de `GFxUI.upk` (lecture seule).
@@ -108,7 +108,7 @@ Paladins-StreamNickname-8.1\
 │        ├─ sn_lang.lua        textes du mod (8 langues)
 │        ├─ sn_fonts.lua       polices Windows des fenêtres (cyrillique, CJK), chargées par tempest.queue
 │        ├─ sn_keys.lua        raccourci d'ouverture : validation, conflits, saisie d'un nouveau raccourci
-│        ├─ sn_matchid.lua     ID de partie masqué par des astérisques (libellés des 9 langues du jeu, Lua pur)
+│        ├─ sn_matchid.lua     ID de partie masqué par des astérisques (libellé lu par lang.find, jamais recopié)
 │        └─ sn_ui.lua          prise en main et réglages (API ui de Tempest, style de Counter & Shop Helper)
 ├─ tests\
 │  ├─ check_lua.py             contrôles statiques
@@ -150,10 +150,19 @@ powershell -ExecutionPolicy Bypass -File tests\run_lua_tests.ps1     # doit fini
 $T = "C:\FiF Project\Tools\TempestStudio\1.0.0-alpha.10"
 $M = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1"
 $K = "$env:USERPROFILE\.tempest-keys\machi-konno-v2"
-$P = "$M\dist\Paladins-StreamNickname-8.1-0.4.0.tempest"
+$P = "$M\dist\Paladins-StreamNickname-8.1-0.4.1.tempest"
 & "$T\tempest-cli.exe" mod pack   "$M\src" $P --key "$K.key"
 & "$T\tempest-cli.exe" mod verify $P --game-path "C:\Program Files (x86)\Steam\steamapps\common\Paladins"
 ```
+
+## Règles de la revue Tempest (retour d'un modérateur, 2026-12-07)
+À relire **avant chaque version** : la 0.4.0 a été refusée pour ces points, déjà reprochés à un mod précédent.
+- **Coût des hooks de texte** : `GFxObject.SetText` / `SetString` (et les hooks natifs `UGFxObject::SetText` / `SetString`) passent sur **chaque** texte de l'interface : 13 appels par image dans le menu, 9 % de l'image avec le tableau des scores ouvert en 0.4.0. Chaque appel doit coûter le minimum : sortie immédiate quand rien n'est à masquer, filtre de longueur **avant** de lire le texte natif, cache des résultats (`main.lua`, `CACHE_MAX`), aucune recherche répétée sur un texte déjà vu.
+- **`on_draw` jamais sans limite** : 0,12 ms par image en 0.4.0, dans tous les écrans. Le travail sur les objets du jeu se fait au plus toutes les `COPIES_EVERY` (0,25 s) ; rien quand le masquage est coupé.
+- **Rien qui grandit avec la partie** : le chat n'est lu que par la fin (`CHAT_TAIL` lignes par canal), une lecture complète seulement quand le masquage démarre ou que le nom / le pseudo change.
+- **Textes du jeu** : jamais recopiés dans le mod, toujours lus par l'API (`lang.find("NAME", "PALADINS_MATCH_ID")`). Un commentaire qui dit d'où un texte a été copié est un motif de refus.
+- **Mesurer avant de soumettre** : `tempest_perf` (Ctrl+Shift+P) — `ms/frame`, `% frame`, `calls/s` du mod dans le menu, la sélection, en partie avec et sans `Tab`, chat long.
+`check_lua.py` vérifie ces points (section « Tempest review »).
 
 ## À valider en jeu
 1. `%TEMP%\tempest-scripting.log` : `[streamnick] loaded v0.1.0 …`, puis à l'activation `hooks: 13 of 13 active` (sinon une ligne `hook not available: …` par hook refusé) et `account name found (1 this session)` ; **aucune ligne ne doit contenir le nom du compte**.
@@ -163,5 +172,5 @@ $P = "$M\dist\Paladins-StreamNickname-8.1-0.4.0.tempest"
 5. En partie : `Tab`, barres d'équipe, fil des éliminations, chat (le tien et un message qui cite ton nom).
 6. Fin de partie : tableau des scores.
 7. Désactivation (`Ctrl+Shift+N`) : le vrai nom revient dans les écrans ouverts ; aucune trace après redémarrage du jeu.
-8. Coût : `tempest_perf` (Ctrl+Shift+P) en partie, masquage actif — relever le temps des hooks `GFxObject.SetString`.
+8. Coût : `tempest_perf` (Ctrl+Shift+P), masquage actif — relever `ms/frame`, `% frame` et `calls/s` du mod dans le menu, en sélection, en partie `Tab` fermé puis ouvert, et avec un long chat (voir « Règles de la revue Tempest »).
 9. Relever chaque écran qui montre encore le vrai nom (capture sans nom visible, ou description) : il passera par une donnée native non couverte.

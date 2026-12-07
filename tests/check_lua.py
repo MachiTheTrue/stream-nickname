@@ -308,6 +308,34 @@ else:
     if 'id = "streamnickname-probe-81"' not in pman:
         err('sonde : id = "streamnickname-probe-81" manquant')
 
+# ------------------------------------------------------------------ Tempest review (2026-12-07)
+# The match ID label comes from the game's localization through the API, never from the mod's text.
+mid = FILES.get("lib/sn_matchid.lua", "")
+main = FILES.get("main.lua", "")
+if 'M.KEY = "PALADINS_MATCH_ID"' not in mid or 'find("NAME", M.KEY)' not in mid:
+    err('lib/sn_matchid.lua : le libellé doit venir de lang.find("NAME", "PALADINS_MATCH_ID")')
+if "MatchId.setup(lang.find)" not in main:
+    err("main.lua : MatchId.setup(lang.find) manquant")
+# (the only byte escape allowed: the no-break space, C2 A0, that may follow a label)
+if re.search(r"\\(?:1[2-9]\d|2[0-5]\d)", mid.replace("\\194\\160", "")) or re.search(r"[^\x00-\x7f]", mid):
+    err("lib/sn_matchid.lua : texte non ASCII (traduction du jeu recopiée ?)")
+if re.search(r"Lang_\w+\.json|partie|partida|Match-ID", mid):
+    err("lib/sn_matchid.lua : traduction ou fichier de langue du jeu cité")
+# Cost: the hooks and the frame never do unbounded work.
+for want, what in (
+    (r"local hit = A\.cache\[s\]", "main.lua : cache des textes masqués"),
+    (r"if not A\.active or type\(s\) ~= \"string\" then return s, false end", "main.lua : sortie immédiate du masque quand rien n'est à masquer"),
+    (r"if t >= A\.next_pass then\s+A\.next_pass = t \+ COPIES_EVERY", "main.lua : passe sur les copies limitée à COPIES_EVERY"),
+    (r"Game\.chat_slots\(pc, \(not A\.chat_all\) and CHAT_TAIL or nil\)", "main.lua : chat lu par la fin (CHAT_TAIL)"),
+):
+    if not re.search(want, main):
+        err(what + " manquant")
+nat = FILES.get("lib/sn_native.lua", "")
+if "if st.min_units == math.huge then return nil end" not in nat or "num - 1 < (min or 1)" not in nat:
+    err("lib/sn_native.lua : filtre de longueur avant lecture du texte manquant")
+if re.search(r"for _, cd in lines:items\(\)", FILES.get("lib/sn_game.lua", "")):
+    err("lib/sn_game.lua : tout le chat parcouru à chaque passe")
+
 print(f"{len(FILES)} fichiers Lua, {len(en)} textes × {len(tables)} langues, {len(used)} clés utilisées vérifiées ; "
       f"sonde : {len(PROBE_FILES)} fichiers")
 if errors:
