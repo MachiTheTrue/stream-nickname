@@ -19,8 +19,11 @@
 -- are kept in memory and written back when masking is turned off.
 
 local Text = require("lib.sn_text")
+local Alias = require("lib.sn_alias")
 
 local G = {}
+
+G.MAX_OTHERS = 24   -- other players remembered at a time (a match and a party, twice over)
 
 -- o.name, or nil when o is nil or has no such property.
 local function field(o, name)
@@ -30,6 +33,11 @@ end
 
 local function key(slot)
 	return tostring(slot.o:ptr()) .. "." .. slot.prop
+end
+
+-- The game's UI data (party, match members, chat), or nil outside its HUD.
+local function ui_data(pc)
+	return field(field(field(pc, "myHUD"), "m_pMovie"), "m_UIDataManager")
 end
 
 -- A slot's text: a property, or for a "text" slot what a GFx text field shows.
@@ -58,7 +66,7 @@ function G.slots(pc)
 	local function add(o, prop, kind)
 		if o and o:has(prop) then out[#out + 1] = { o = o, prop = prop, kind = kind } end
 	end
-	local dm = field(field(field(pc, "myHUD"), "m_pMovie"), "m_UIDataManager")
+	local dm = ui_data(pc)
 	local party = field(field(dm, "m_Social"), "m_Party")
 	if party then
 		for _, p in party:items() do
@@ -93,7 +101,7 @@ end
 -- the cost stays the same however long the chat grows.
 function G.chat_slots(pc, tail)
 	local out = {}
-	local dm = field(field(field(pc, "myHUD"), "m_pMovie"), "m_UIDataManager")
+	local dm = ui_data(pc)
 	local all = field(field(dm, "m_Chat"), "m_AllChatData")
 	if not all then return out end
 	for _, channel in all:items() do
@@ -174,6 +182,76 @@ function G.platform_name(pc)
 	local name = lp:GetNickname()
 	if type(name) == "string" and name ~= "" then return name end
 	return nil
+end
+
+-- The other people of the party and of the match, as { name, tag } (bots left out). Read only: their
+-- names are never written into the game's data, which the game uses to invite, mute or report them.
+function G.others(pc)
+	local out = {}
+	local function add(name, tag)
+		if type(name) == "string" and #name >= Text.MIN_REAL then out[#out + 1] = { name = name, tag = tag } end
+	end
+	local dm = ui_data(pc)
+	local party = field(field(dm, "m_Social"), "m_Party")
+	if party then
+		for _, p in party:items() do
+			if p and not p.bIsSelf then add(p.m_sName) end
+		end
+	end
+	local members = field(field(dm, "m_Match"), "MatchMembers")
+	if members then
+		for _, mm in members:items() do
+			local pd = mm and mm.pPlayerData
+			if pd and not pd.bIsSelf then add(mm.m_sName) end
+		end
+	end
+	local own = field(pc, "PlayerReplicationInfo")
+	local pris = field(field(field(pc, "WorldInfo"), "GRI"), "PRIArray")
+	if own and pris then
+		for _, pri in pris:items() do
+			if pri and pri:ptr() ~= own:ptr() and not pri.bBot then add(pri.PlayerName, field(pri, "r_ClanTag")) end
+		end
+	end
+	return out
+end
+
+-- Give each new player of `list` (G.others) a made-up name, the same one all session. S.others holds
+-- the latest players { name, tag, alias }; memory only. true when something changed.
+function G.learn_others(list, S, nick)
+	local changed = false
+	for _, p in ipairs(list) do
+		local known
+		for _, o in ipairs(S.others) do
+			if o.name == p.name then known = o end
+		end
+		if known then
+			if p.tag and p.tag ~= "" and p.tag ~= known.tag then known.tag, changed = p.tag, true end
+		elseif not listed(S.names, p.name) and not Text.same(p.name, nick) then
+			local alias = S.aliases[p.name] or Alias.new(function(name)
+				if Text.same(name, nick) or listed(S.names, name) then return true end
+				for _, other in ipairs(list) do
+					if Text.same(other.name, name) then return true end
+				end
+				for _, used in pairs(S.aliases) do
+					if Text.same(used, name) then return true end
+				end
+				return false
+			end)
+			S.aliases[p.name] = alias
+			if #S.others >= G.MAX_OTHERS then table.remove(S.others, 1) end
+			S.others[#S.others + 1] = { name = p.name, tag = p.tag, alias = alias }
+			changed = true
+		end
+	end
+	return changed
+end
+
+-- The real name behind a made-up one, or the text itself.
+function G.real_name(name, S)
+	for _, o in ipairs(S.others) do
+		if Text.same(o.alias, name) then return o.name end
+	end
+	return name
 end
 
 -- Show the nickname in every slot that holds the account name. Returns how many slots show it.

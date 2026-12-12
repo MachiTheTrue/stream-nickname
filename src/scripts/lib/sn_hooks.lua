@@ -34,6 +34,8 @@ H.ARGS = {
 	{ spec = "TgClient.TgGameDC_Chat.AddLocalChatMsg", params = { "senderName", "msg" }, chat = true },
 	{ spec = "TgGame.TgPlayerController.AddKillAlert", params = { "KillerName", "KilledName" } },
 	{ spec = "TgGame.TgPlayerController.AddAssistAlert", params = { "KillerName", "KilledName" } },
+	-- the other way round: muting a player shown under a made-up name must reach the real one
+	{ spec = "TgClient.UIGameMoviePlayer.usc_toggle_player_mute", params = { "sPlayerName" }, real = true },
 }
 
 H.RETURNS = {
@@ -76,6 +78,9 @@ local function handler(kind, h, o)
 		end
 		return function(_, p) edit(p, h.param, mask) end
 	elseif kind == "args" then
+		if h.real then
+			return function(_, p) p.sPlayerName = o.real(p.sPlayerName) end
+		end
 		return function(_, p)
 			for _, name in ipairs(h.params) do edit(p, name, mask) end
 			if h.chat then o.on_chat() end
@@ -85,7 +90,7 @@ local function handler(kind, h, o)
 end
 
 -- Install the hooks; o = { mask = fn(s) -> masked, changed, id; on_id = fn(ptr, member, raw, shown);
--- on_chat = fn(); names = false for the TEXT hooks only }. Returns the state for disable() and the
+-- on_chat = fn(); real = fn(name) -> the real name behind a made-up one; names = false for the TEXT hooks only }. Returns the state for disable() and the
 -- settings window: { ids = { ... }, failed = { { spec, why }, ... }, total = n, names = bool }.
 function H.enable(o)
 	local state = { ids = {}, failed = {}, total = 0, names = o.names ~= false }

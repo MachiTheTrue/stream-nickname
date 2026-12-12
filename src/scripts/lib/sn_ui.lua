@@ -239,6 +239,9 @@ local function settings(A)
 			local hide_id, hide_id_changed = ui.checkbox(L.t("set_match_id"), cfg.match_id)
 			if hide_id_changed then A.set_match_id(hide_id) end
 			para_colored(C.DIM, L.t("set_match_id_help"))
+			local others, others_changed = ui.checkbox(L.t("set_others"), cfg.others)
+			if others_changed then A.set_others(others) end
+			para_colored(C.DIM, L.t("set_others_help"))
 
 			status(A)
 

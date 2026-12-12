@@ -8,7 +8,8 @@ off at any time (`Ctrl+Shift+N` by default).
 
 ## What it changes
 Your name in the main menu and lobby, your party, champion select, the 5v5 loading screen, the
-scoreboard (Tab), team bars, chat and kill feed. Other players' names are never changed.
+scoreboard (Tab), team bars, chat and kill feed. Other players' names stay as they are
+unless you turn on the option that disguises them.
 
 ## What it does not change
 The change is visual and local to this PC. Other players in your match or party, your in-game
@@ -41,6 +42,13 @@ the match. The option **"Hide the match ID"** (on by default, also with name mas
 instead of the number; the label is read from the game's own localization (lang.find). No fake number is shown (it could belong to a real
 match of other players). Match IDs are kept in memory only, never written to the log or the settings.
 
+## Other players' names
+The option **"Disguise other players' names"** (off by default) shows everyone else in your match and
+party under a made-up player name, the same one until you close the game, so viewers cannot look
+them up. Only text on its way to the screen is edited; the game's data about other players is never
+changed. Their names are kept in memory only, never written to the log or the settings. Turn it off
+before you report or add someone. Friends list, profiles and match history are not covered.
+
 ## Keys, commands, languages
 - `Ctrl+Shift+N`: settings (on / off, nickname, status, and a Settings section for the language, the
   shortcut and the quick start). The shortcut can be changed there: Ctrl or Alt + a letter, a digit
@@ -53,7 +61,7 @@ match of other players). Match IDs are kept in memory only, never written to the
 ## Privacy
 Your account name and your Steam name are kept in memory for the session only: never written to the
 settings file, the log or the mod's windows. The settings file holds your nickname, the language, the
-shortcut and four switches.
+shortcut and five switches.
 
 ## Acceptable use
 Made only to protect your privacy and anonymity (for example on stream). Do not use it to cheat,

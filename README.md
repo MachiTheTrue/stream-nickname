@@ -7,7 +7,7 @@
 
 > 🇫🇷 **En français :** le mod est traduit en jeu (8 langues, dont le français). Les notes techniques, l'audit des écrans et les limites sont en français dans [DEVELOPPEMENT.md](DEVELOPPEMENT.md).
 
-- **Current version:** 0.4.5
+- **Current version:** 0.5.0
 
 ## Overview
 Stream Nickname shows a nickname of your choice **instead of your account name and your Steam name, on your own screen only**. It is made for streams (Twitch, Kick…) and Discord screen shares.
@@ -22,7 +22,7 @@ It rewrites your name in:
 
 > ⚠️ **Local only.** The mod changes what *your* PC shows, nothing else. Other players in your match or party, your in-game friends, the game's servers, replays, match history and other people's streams still show your account's real username. No gameplay advantage, nothing sent over the network. Turn it on before you go live: a screen the game refreshes on its own can show your real username for a moment.
 
-Other players' names are never changed.
+Other players' names stay as they are, unless you turn on *Disguise other players' names*.
 
 ## Quick use
 - **First launch:** a short quick start explains what the mod does and does not do, and asks for your nickname (20 characters at most; letters, digits, spaces and `- _ .`). *Start masking* turns it on.
@@ -32,6 +32,7 @@ Other players' names are never changed.
   - **Your nickname:** type it and press *Apply*.
   - **Also mask menus, chat and the loading screen** (on by default): rewrites the local copies of your name that these screens use and turns on the native text hooks. Turned off, those screens keep your real username; the scoreboard and kill feed stay masked.
   - **Hide the match ID** (on by default): the scoreboard shows asterisks instead of the match ID (see below).
+  - **Disguise other players' names** (off by default): everyone else in your match and party gets a made-up player name, the same one until you close the game, so viewers cannot look them up. Only the text on your screen changes. Turn it off before you report or add someone. A name already on screen changes when the game writes it again.
   - **Status:** shows whether your names were found (never the names themselves) and how many text hooks are active.
   - **Settings:** language (Auto, English, Français, Deutsch, Italiano, Русский, 简体中文, 日本語, 한국어), shortcut, quick start.
 

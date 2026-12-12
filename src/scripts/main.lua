@@ -10,14 +10,15 @@
 --   lib/sn_fonts.lua   the windows' fonts (Windows TTFs, for Cyrillic and CJK texts)
 --   lib/sn_keys.lua    the shortcut that opens the window, and changing it
 --   lib/sn_matchid.lua the match ID on the scoreboard (label from the game's localization, lang.find)
+--   lib/sn_alias.lua   made-up names for the other players (option, off by default)
 --   lib/sn_ui.lua      quick start and settings windows
 --
 -- Local only: nothing is sent; the game functions called are LocalPlayer.GetNickname (read only) and,
 -- for text pushed by the C++ code, the engine's string copy on a name about to be shown (lib/sn_native.lua).
 -- The account name and the platform (Steam) name are kept in memory for the session, never written
--- to a file, the log or the mod's windows.
+-- to a file, the log or the mod's windows; the other players' names too.
 
-local VERSION = "0.4.5"
+local VERSION = "0.5.0"
 local AUTHOR, DISCORD = "Machi Konno", "machi.konno"
 local COMMAND = "streamnick"
 local PLATFORM_EVERY = 10   -- seconds between two asks of the platform (Steam) name
@@ -53,6 +54,8 @@ S.orig = S.orig or {}       -- originals of the rewritten game copies, by object
 S.fonts = S.fonts or {}     -- the windows' font sets (lib/sn_fonts.lua), kept so a reload reuses them
 S.match_ids = S.match_ids or {} -- match IDs seen on screen this session (memory only, never logged)
 S.id_spots = S.id_spots or {}   -- the GFx objects showing a match ID in this world (memory only, see note_id)
+S.others = S.others or {}   -- the other players { name, tag, alias } (memory only, see Game.learn_others)
+S.aliases = S.aliases or {} -- their made-up names by real name: the same one all session (memory only)
 -- What the text hooks and the frame cost, counted for this run (tests; the Tempest profiler times it).
 S.perf = { masks = 0, cache_hits = 0, copy_passes = 0, chat_passes = 0, chat_lines = 0, id_checks = 0 }
 if S.captured then
@@ -63,7 +66,7 @@ end
 local cfg = Config.read()
 local A = { cfg = cfg, S = S, view = nil, draft = cfg.nickname, shown = 0, hooks = nil, m = nil,
 	command = COMMAND, queue = {}, version = VERSION, author = AUTHOR, discord = DISCORD,
-	game_language = "en", fonts = nil, cache = {}, cache_id = {}, cached = 0, active = false, next_pass = 0 }
+	game_language = "en", fonts = nil, others = {}, cache = {}, cache_id = {}, cached = 0, active = false, next_pass = 0 }
 
 -- The match ID label, in the game's language, from the game's own localization.
 local id_language = L.game_code()
@@ -73,13 +76,18 @@ local function save()
 	for k, v in pairs(Config.save(cfg)) do cfg[k] = v end
 end
 
--- Every text the hooks see: the account name(s) -> the nickname, then the match ID -> asterisks.
+-- Every text the hooks see: the account name(s) -> the nickname, the other players' names -> their
+-- made-up ones (option), then the match ID -> asterisks.
 -- The UI sets the same texts again and again (a scoreboard row, a menu label every frame), so each
 -- result is remembered: a text seen before costs one table lookup. The cache is emptied whenever the
 -- result could change (names, nickname, option, a new match ID) and when it grows past CACHE_MAX.
 -- Results: the text, whether it changed, whether a match ID was hidden in it.
 local function compute(s)
 	local out, changed = Text.mask(s, A.m)
+	for _, m in ipairs(A.others) do
+		local shown, hit = Text.mask(out, m)
+		if hit then out, changed = shown, true end
+	end
 	if cfg.match_id then
 		local hidden, id_changed = MatchId.mask(out, S.match_ids)
 		if id_changed then return hidden, true, true end
@@ -91,6 +99,8 @@ local function forget()
 	A.cache, A.cache_id, A.cached = {}, {}, 0
 end
 
+local learn_others
+
 local function mask(s)
 	if not A.active or type(s) ~= "string" then return s, false, false end
 	local hit = A.cache[s]
@@ -100,6 +110,8 @@ local function mask(s)
 		return s, false, false
 	end
 	S.perf.masks = S.perf.masks + 1
+	-- Champion select writes a player's name once, as soon as it arrives: before the next pass.
+	if cfg.others and not S.in_match then learn_others(tempest.local_player()) end
 	local ids = #S.match_ids
 	local out, changed, id = compute(s)
 	if #S.match_ids ~= ids or A.cached >= CACHE_MAX then forget() end   -- a new ID changes other results
@@ -162,7 +174,11 @@ end
 -- length; a match ID needs its label and at least MIN_DIGITS digits ("Match ID: 123456" = 15). With
 -- Tab open the scoreboard sets its short cells (kills, damage...) every frame: they are skipped.
 local function min_units()
+	if cfg.others and not S.in_match then return Text.MIN_REAL end   -- names not met yet (mask)
 	local min = math.huge
+	if cfg.others then
+		for _, o in ipairs(S.others) do min = math.min(min, Native.units(o.name)) end
+	end
 	if A.m then
 		for _, name in ipairs(S.names) do min = math.min(min, math.max(Native.units(name), Text.MIN_REAL)) end
 	end
@@ -172,11 +188,25 @@ local function min_units()
 	return min
 end
 
+-- The masks of the other players' names, after a change in S.others or of the option.
+local function retune_others()
+	A.others = {}
+	if cfg.others then
+		for _, o in ipairs(S.others) do A.others[#A.others + 1] = Text.context({ o.name }, o.alias, o.tag) end
+	end
+	forget()
+	Native.tune(S.native, min_units())
+end
+
+function learn_others(pc)
+	if pc and Game.learn_others(Game.others(pc), S, cfg.nickname) then retune_others() end
+end
+
 local sync_hooks
 
 local function retune()
-	forget()
-	A.active = A.m ~= nil or cfg.match_id
+	retune_others()
+	A.active = A.m ~= nil or cfg.match_id or cfg.others
 	A.ids_due = true    -- the next pass hides (or shows) the match ID again where it is on screen
 	A.next_pass = 0
 	sync_hooks()
@@ -215,20 +245,23 @@ native_off()   -- a hot reload: the previous run's native hooks are removed befo
 --   names (masking on): every event hook; with the game copies, until the match starts, the native
 --     SetText, SetString and INVOKE (menus, party, champion select, the 5v5 loading card). In the
 --     match the names come from the rewritten player info and the event hooks.
+--   other players: the same hooks, and the native SetText in the match too (their player info is
+--     never rewritten).
 --   match ID: the GFx text event hooks and the native SetText (the C++ scoreboard sets "Match ID: %d"
 --     on its text field through UGFxObject::SetText).
 function sync_hooks()
-	local names, ids = cfg.enabled, cfg.match_id
+	local names, ids = cfg.enabled or cfg.others, cfg.match_id
 	if A.hooks and (not (names or ids) or A.hooks.names ~= names) then
 		Hooks.disable(A.hooks)
 		A.hooks = nil
 	end
 	if (names or ids) and not A.hooks then
-		A.hooks = Hooks.enable({ mask = mask, on_id = note_id, on_chat = on_chat, names = names })
+		A.hooks = Hooks.enable({ mask = mask, on_id = note_id, on_chat = on_chat, names = names,
+			real = function(name) return Game.real_name(name, S) end })
 		for _, f in ipairs(A.hooks.failed) do log("hook not available: %s (%s)", f.spec, f.why) end
 		log("hooks: %d of %d active", #A.hooks.ids, A.hooks.total)
 	end
-	local copies = names and cfg.game_copies
+	local copies = cfg.others or (names and cfg.game_copies)
 	if not (copies or ids) then
 		native_off()
 		return
@@ -301,6 +334,12 @@ end
 
 function A.set_match_id(on)
 	cfg.match_id = on
+	save()
+	retune()
+end
+
+function A.set_others(on)
+	cfg.others = on
 	save()
 	retune()
 end
@@ -403,6 +442,7 @@ local function pass(t)
 			log("match started: loading screen hook removed")
 		end
 		if cfg.enabled then copies_pass(pc, t) end
+		if cfg.others then learn_others(pc) end
 	end
 	if #S.id_spots > 0 and (cfg.match_id or A.ids_due) then refresh_ids() end
 	A.ids_due = false
@@ -415,7 +455,7 @@ local function frame()
 		for _, fn in ipairs(queued) do fn() end
 	end
 
-	if cfg.enabled or cfg.match_id or A.ids_due then
+	if cfg.enabled or cfg.match_id or cfg.others or A.ids_due then
 		local t = os.clock()
 		if t >= A.next_pass then
 			A.next_pass = t + COPIES_EVERY
@@ -432,6 +472,7 @@ local function frame()
 	end
 end
 
+math.randomseed(os.time())   -- other made-up names at each start
 A.rebuild()
 if not cfg.onboarded then A.open("onboarding") end
 ui.on_draw(frame)

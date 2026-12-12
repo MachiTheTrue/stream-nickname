@@ -164,7 +164,11 @@ local function world()
 		is_a = function(_, c) return c == "Engine.LocalPlayer" end,
 		GetNickname = function() w.steam_asks = w.steam_asks + 1 return STEAM end,
 	})
-	w.pc = Obj { myHUD = w.hud, PlayerReplicationInfo = w.pri, Player = w.lp, Pawn = NIL }
+	w.foe = Obj { PlayerName = "Zed_Real", r_ClanTag = "FOE", bBot = false }
+	w.bot = Obj { PlayerName = "BotBuddy", r_ClanTag = "", bBot = true }
+	local gri = Obj { PRIArray = Arr { w.pri, w.foe, w.bot } }
+	w.pc = Obj { myHUD = w.hud, PlayerReplicationInfo = w.pri, Player = w.lp, Pawn = NIL,
+		WorldInfo = Obj { GRI = gri } }
 	return w
 end
 
@@ -1041,7 +1045,7 @@ check(shown("Account name: found (never shown here)."), "status says found, not 
 check(shown("Steam name: found (never shown here)."), "status says the Steam name was found, not the name")
 check(shown("Game copies showing the nickname: 7"), "status counts the copies")
 check(shown("Menus, chat and loading screen: active"), "status says the native text hooks are active")
-check(shown("Screen text hooks: 13 of 13 active"), "status counts the hooks")
+check(shown("Screen text hooks: 14 of 14 active"), "status counts the hooks")
 check(shown("Settings") and shown("Language") and shown("Shortcut to open this window:"), "Settings section shown")
 check(shown("Ctrl+Shift+N") and shown("Change") and shown("Show the quick start"), "Settings: shortcut, Change, quick start")
 check(not shown("Default"), "no Default button while the shortcut is the default one")
@@ -1392,7 +1396,7 @@ section("main: hot reload")
 local old_native = native_hook("SET_TEXT")
 HOOKS, KEYS, CMDS = {}, {}, {}   -- Tempest drops the old event hooks, keys and command
 dofile("src/scripts/main.lua")   -- the old native hooks are still there: removed before the new ones
-eq(hook_count(), 13, "hooks installed again")
+eq(hook_count(), #Hooks.TEXT + #Hooks.ARGS + #Hooks.RETURNS, "hooks installed again")
 eq(native_count(), 3, "three native hooks after a reload that kept the old ones")
 check(native_hook("SET_TEXT") ~= old_native, "the old native hooks were replaced")
 HOOKS, KEYS, CMDS, NATIVE_HOOKS = {}, {}, {}, {}   -- this time Tempest dropped the native hooks too
@@ -1523,6 +1527,108 @@ do
 	draw()
 
 	CONFIG_FILE, PC, LANG_CODE = saved_cfg, saved_pc, "INT"
+end
+
+section("sn_alias: made-up names")
+do
+	local Alias = require("lib.sn_alias")
+	local seen, kinds, longest = {}, 0, 0
+	for _ = 1, 500 do
+		local name = Alias.new(function(n) return seen[n] ~= nil end)
+		if seen[name] or not name:find("^%a[%a_]+%d*$") then kinds = kinds + 1 end
+		seen[name] = true
+		longest = math.max(longest, #name)
+	end
+	eq(kinds, 0, "500 names: all different, letters, at most one number at the end")
+	check(longest <= 20, "as short as a real name (" .. longest .. ")")
+end
+
+section("main: other players' names")
+do
+	local saved_cfg, saved_pc = CONFIG_FILE, PC
+	local SN = shared.streamnick
+	SN.others, SN.aliases = {}, {}
+	CONFIG_FILE = { enabled = true, nickname = "Nick", onboarded = true, game_copies = true, match_id = true }
+	HOOKS, KEYS, CMDS = {}, {}, {}
+	local m = world()
+	PC = m.pc
+	dofile("src/scripts/main.lua")
+	local function native(target, text)
+		local f = fstr(text)
+		if target == "SET_TEXT" then
+			native_hook(target).fn(function() return 0 end, 0x9000, f)
+		else
+			native_hook(target).fn(function() return 0 end, 0x9000, fstr("text"), f)
+		end
+		return WSTR[MEM[f]]
+	end
+	draw()
+	eq(native("SET_TEXT", "Buddy"), "Buddy", "off by default: the others keep their names")
+	eq(#SN.others, 0, "off: the others' names are not even collected")
+
+	KEYS["Ctrl+Shift+N"]()
+	draw()
+	MOCK.toggle["Disguise other players' names"] = true
+	draw()
+	eq(CONFIG_FILE.others, true, "saved: on")
+	-- champion select: the name is written as soon as it arrives, before any pass
+	m.friend.m_sName = "Late"
+	local late = native("SET_TEXT", "Late")
+	check(late ~= "Late" and #late > 2, "a name written before the next pass is disguised at once")
+	eq(native("SET_STRING", "Late"), late, "the same made-up name everywhere")
+	local fan = native("SET_TEXT", REAL .. "Fan")
+	check(fan ~= REAL .. "Fan" and fan ~= late, "each player has their own")
+	eq(native("SET_TEXT", REAL), "Nick", "own name: still the nickname")
+	eq(native("SET_TEXT", "BotBuddy"), "BotBuddy", "a bot keeps its name")
+	eq(native("SET_TEXT", "Later"), "Later", "whole words only")
+
+	m.pc.Pawn = Obj {}
+	draw()
+	eq(native_count(), 1, "in the match: the native SetText only")
+	local foe = native("SET_TEXT", "Zed_Real")
+	check(foe ~= "Zed_Real", "scoreboard: opponent disguised")
+	eq(native("SET_TEXT", "[FOE] Zed_Real"), foe, "with their clan tag")
+	eq(SN.native.min_units, 4, "the guard is the shortest name: short cells are still skipped")
+	local kill = { KillerName = "Zed_Real", KilledName = REAL }
+	hook_for("TgGame.TgPlayerController.AddKillAlert").fn(nil, kill)
+	check(kill.KillerName == foe and kill.KilledName == "Nick", "kill feed")
+	local chat = { senderName = "Zed_Real", msg = "gg Late" }
+	hook_for("TgClient.TgGameDC_Chat.AddChatMsg").fn(nil, chat)
+	check(chat.senderName == foe and chat.msg == "gg " .. late, "chat: sender and quoted name")
+	local mute = { sPlayerName = foe }
+	hook_for("TgClient.UIGameMoviePlayer.usc_toggle_player_mute").fn(nil, mute)
+	eq(mute.sPlayerName, "Zed_Real", "muting a disguised player reaches the real one")
+	check(m.foe.PlayerName == "Zed_Real" and m.friend.m_sName == "Late" and m.mm_fan.m_sName == REAL .. "Fan",
+		"the game's own data about the others is never written")
+
+	-- the next match: same player, same made-up name; the list does not grow for ever
+	local n = world()
+	PC = n.pc
+	draw()
+	eq(native("SET_TEXT", "Zed_Real"), foe, "same made-up name in the next match")
+	for i = 1, 40 do
+		n.friend.m_sName = "Guest" .. i
+		native("SET_TEXT", "Guest" .. i)
+	end
+	check(#SN.others <= 24, "at most 24 players remembered at a time")
+	eq(native("SET_TEXT", "Late"), "Late", "someone who left long ago is forgotten")
+	n.friend.m_sName = "Late"
+	draw()
+	eq(native("SET_TEXT", "Late"), late, "back: the same made-up name")
+
+	-- works alone, and off again
+	CMDS.streamnick(PC, "off", { "off" })
+	draw()
+	eq(native("SET_TEXT", "Zed_Real"), foe, "works with the own name left alone")
+	eq(native("SET_TEXT", REAL), REAL, "own name back")
+	MOCK.toggle["Disguise other players' names"] = true
+	draw()
+	eq(native("SET_TEXT", "Zed_Real"), "Zed_Real", "off: the real names are back")
+	for _, l in ipairs(LOG) do
+		check(not l:find("Zed_Real", 1, true) and not l:find(foe, 1, true), "no other player's name in the log")
+	end
+	for _, v in pairs(CONFIG_FILE) do check(v ~= "Zed_Real" and v ~= foe, "nor in the settings file") end
+	CONFIG_FILE, PC = saved_cfg, saved_pc
 end
 
 section("languages")

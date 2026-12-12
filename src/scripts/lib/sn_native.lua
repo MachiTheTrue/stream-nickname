@@ -5,7 +5,7 @@
 -- All of that text reaches Scaleform through three engine functions; this file detours them
 -- (memory.hook) and, before the call goes on, rewrites a text argument that holds a masked name,
 -- through the engine's own FString assignment (the new text is allocated by the game's allocator,
--- which frees it later). Other players' names are left alone (the same mask as everywhere else).
+-- which frees it later). The mask is the same as everywhere else (main.lua).
 --
 -- Win64 client 8.1.5839.0 (Binaries\Win64\Paladins.exe):
 --   SET_TEXT       RVA 0xc342a0   UGFxObject::SetText(this, const FString& text, ctx)

@@ -4,6 +4,16 @@ Target game build: **8.1.5839.0** (Wekono's Wake Hotfix 1). Author: **Machi Konn
 
 One `## X.Y.Z — YYYY-MM-DD` section per version, newest first. Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`); `src/manifest.toml` is the reference and `check-version.ps1` checks that every file says the same.
 
+## 0.5.0 — 2026-12-12
+New option: disguise the other players' names (player suggestion).
+
+- **Disguise other players' names** (off by default): everyone else in the match and the party is shown under a made-up player name (`Zanrith`, `clever_pepper`, `Sparrow42`), so viewers cannot look them up. A player keeps the same made-up name until the game is closed; their clan tag is hidden with the name. Bots keep theirs. Works with or without the own-name masking.
+- **Display only:** only text on its way to the screen changes. The game's own data about the other players is never written, because the game uses it to invite, mute or report; the mute action gets the real name back.
+- **Champion select:** a player's name is written once, as soon as it arrives, so the party and match lists are read at that moment (new texts only, before the match), then 4 times a second.
+- **Cost:** nothing is read or hooked for it while the option is off. With it on, the native `SetText` guard drops to the shortest name of the players.
+- **Limits:** a name already on screen changes when the game writes it again; a player whose name is an ordinary word also changes that word; friends list, profiles and match history are not covered.
+- **Tests:** 3164 checks.
+
 ## 0.4.5 — 2026-12-12
 The home screen's player card follows the nickname at once (player report).
 
