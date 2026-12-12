@@ -23,7 +23,7 @@ local Alias = require("lib.sn_alias")
 
 local G = {}
 
-G.MAX_OTHERS = 24   -- other players remembered at a time (a match and a party, twice over)
+G.MAX_OTHERS = 32   -- other players looked for in every text (a match, a party, an opened past match)
 
 -- o.name, or nil when o is nil or has no such property.
 local function field(o, name)
@@ -184,12 +184,23 @@ function G.platform_name(pc)
 	return nil
 end
 
--- The other people of the party and of the match, as { name, tag } (bots left out). Read only: their
+-- The players of the past match opened in the profile's history (UIData_PlayerMatchRecord).
+local function past_match(pc)
+	for _, scene in (field(pc, "myHUD").m_SceneStack):items() do
+		if scene and scene:is_a("TgClient.UIProfile") then
+			local history = field(field(scene.m_UIScene, "m_pInfos"), "m_pHistory")
+			return field(field(field(history, "m_MatchDetails"), "m_pList"), "m_ListItems")
+		end
+	end
+end
+
+-- The other people of the party, of the match and of an opened past match, as { name, tag } (bots left out). Read only: their
 -- names are never written into the game's data, which the game uses to invite, mute or report them.
 function G.others(pc)
 	local out = {}
 	local function add(name, tag)
-		if type(name) == "string" and #name >= Text.MIN_REAL then out[#out + 1] = { name = name, tag = tag } end
+		-- (a private account's name is empty or only asterisks)
+		if type(name) == "string" and #name >= Text.MIN_REAL and name:find("[%w\128-\255]") then out[#out + 1] = { name = name, tag = tag } end
 	end
 	local dm = ui_data(pc)
 	local party = field(field(dm, "m_Social"), "m_Party")
@@ -205,6 +216,13 @@ function G.others(pc)
 			if pd and not pd.bIsSelf then add(mm.m_sName) end
 		end
 	end
+	local entries = field(field(pc, "myHUD"), "m_SceneStack") and past_match(pc)
+	if entries then
+		for _, entry in entries:items() do
+			local record = entry and field(entry.pDisplay, "m_pData")
+			if record and not record.bLocal then add(record.sPlayer) end
+		end
+	end
 	local own = field(pc, "PlayerReplicationInfo")
 	local pris = field(field(field(pc, "WorldInfo"), "GRI"), "PRIArray")
 	if own and pris then
@@ -215,10 +233,50 @@ function G.others(pc)
 	return out
 end
 
--- Give each new player of `list` (G.others) a made-up name, the same one all session. S.others holds
--- the latest players { name, tag, alias }; memory only. true when something changed.
+-- The made-up name of each new name of `list`, the same one all session (S.aliases, real -> made-up).
+-- true when there was a new one.
+local function name_all(list, S, nick)
+	local real, changed = {}, false
+	for _, p in ipairs(list) do real[p.name:lower()] = true end
+	for _, p in ipairs(list) do
+		if not S.aliases[p.name] and not listed(S.names, p.name) and not Text.same(p.name, nick) then
+			local alias = Alias.new(function(name)
+				local low = name:lower()
+				return real[low] or S.alias_used[low] or Text.same(name, nick) or listed(S.names, name)
+			end)
+			S.aliases[p.name], S.alias_used[alias:lower()], changed = alias, true, true
+		end
+	end
+	return changed
+end
+
+-- The friends and blocked players of the social lists. They are only looked up by whole name
+-- (G.known), however many there are. true when there was a new one.
+function G.learn_friends(pc, S, nick)
+	local social, list = field(ui_data(pc), "m_Social"), {}
+	if not social then return false end
+	for _, prop in ipairs({ "m_AllFriends", "m_PortalFriends", "m_CrossPlatformFriends", "m_Blocks" }) do
+		for _, p in social[prop]:items() do
+			local name = p and p.m_sName
+			if type(name) == "string" and #name >= Text.MIN_REAL then list[#list + 1] = { name = name } end
+		end
+	end
+	return name_all(list, S, nick)
+end
+
+-- s with every player met this session, friends included, under their made-up name: the whole text, or
+-- any of its words (same letter case, so that ordinary words are left alone). Second result: changed.
+function G.known(s, S)
+	local alias = S.aliases[s]
+	if alias then return alias, true end
+	local out = s:gsub("[%w_\128-\255]+", S.aliases)
+	return out, out ~= s
+end
+
+-- Give each new player of `list` (G.others) a made-up name. S.others holds the latest players
+-- { name, tag, alias }; memory only. true when something changed.
 function G.learn_others(list, S, nick)
-	local changed = false
+	local changed = name_all(list, S, nick)
 	for _, p in ipairs(list) do
 		local known
 		for _, o in ipairs(S.others) do
@@ -226,20 +284,9 @@ function G.learn_others(list, S, nick)
 		end
 		if known then
 			if p.tag and p.tag ~= "" and p.tag ~= known.tag then known.tag, changed = p.tag, true end
-		elseif not listed(S.names, p.name) and not Text.same(p.name, nick) then
-			local alias = S.aliases[p.name] or Alias.new(function(name)
-				if Text.same(name, nick) or listed(S.names, name) then return true end
-				for _, other in ipairs(list) do
-					if Text.same(other.name, name) then return true end
-				end
-				for _, used in pairs(S.aliases) do
-					if Text.same(used, name) then return true end
-				end
-				return false
-			end)
-			S.aliases[p.name] = alias
+		elseif S.aliases[p.name] then
 			if #S.others >= G.MAX_OTHERS then table.remove(S.others, 1) end
-			S.others[#S.others + 1] = { name = p.name, tag = p.tag, alias = alias }
+			S.others[#S.others + 1] = { name = p.name, tag = p.tag, alias = S.aliases[p.name] }
 			changed = true
 		end
 	end
@@ -248,8 +295,8 @@ end
 
 -- The real name behind a made-up one, or the text itself.
 function G.real_name(name, S)
-	for _, o in ipairs(S.others) do
-		if Text.same(o.alias, name) then return o.name end
+	for real, alias in pairs(S.aliases) do
+		if Text.same(alias, name) then return real end
 	end
 	return name
 end

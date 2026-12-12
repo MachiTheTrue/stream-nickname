@@ -7,7 +7,7 @@
 
 > 🇫🇷 **En français :** le mod est traduit en jeu (8 langues, dont le français). Les notes techniques, l'audit des écrans et les limites sont en français dans [DEVELOPPEMENT.md](DEVELOPPEMENT.md).
 
-- **Current version:** 0.5.0
+- **Current version:** 0.5.1
 
 ## Overview
 Stream Nickname shows a nickname of your choice **instead of your account name and your Steam name, on your own screen only**. It is made for streams (Twitch, Kick…) and Discord screen shares.
@@ -31,8 +31,8 @@ Other players' names stay as they are, unless you turn on *Disguise other player
   - **Mask my name on screen:** turns masking on or off (also `streamnick on` / `streamnick off` in the console).
   - **Your nickname:** type it and press *Apply*.
   - **Also mask menus, chat and the loading screen** (on by default): rewrites the local copies of your name that these screens use and turns on the native text hooks. Turned off, those screens keep your real username; the scoreboard and kill feed stay masked.
-  - **Hide the match ID** (on by default): the scoreboard shows asterisks instead of the match ID (see below).
-  - **Disguise other players' names** (off by default): everyone else in your match and party gets a made-up player name, the same one until you close the game, so viewers cannot look them up. Only the text on your screen changes. Turn it off before you report or add someone. A name already on screen changes when the game writes it again.
+  - **Hide the match ID** (on by default): the scoreboard and the match history show asterisks instead of the match ID (see below).
+  - **Disguise other players' names** (off by default): your friends and everyone else in your match and party get a made-up player name, the same one until you close the game, so viewers cannot look them up. Only the text on your screen changes. Turn it off before you report or add someone. A name already on screen changes when the game writes it again.
   - **Status:** shows whether your names were found (never the names themselves) and how many text hooks are active.
   - **Settings:** language (Auto, English, Français, Deutsch, Italiano, Русский, 简体中文, 日本語, 한국어), shortcut, quick start.
 

@@ -18,7 +18,7 @@
 -- The account name and the platform (Steam) name are kept in memory for the session, never written
 -- to a file, the log or the mod's windows; the other players' names too.
 
-local VERSION = "0.5.0"
+local VERSION = "0.5.1"
 local AUTHOR, DISCORD = "Machi Konno", "machi.konno"
 local COMMAND = "streamnick"
 local PLATFORM_EVERY = 10   -- seconds between two asks of the platform (Steam) name
@@ -27,6 +27,7 @@ local CHAT_EVERY = 2        -- seconds between two safety passes over the newest
                             -- line (AddChatMsg) brings the next pass forward to the next 0.25 s
 local CHAT_TAIL = 10        -- chat lines read per channel in those passes (new lines come last)
 local COPIES_EVERY = 0.25   -- seconds between two passes (4 a second at most, never every frame)
+local FRIENDS_EVERY = 5     -- seconds between two readings of the friends list (option, menus only)
 local CACHE_MAX = 256       -- texts whose masked result is remembered (the UI sets the same texts again and again)
 local ID_SPOTS = 4          -- GFx objects remembered as showing the match ID (the scoreboard's label)
 
@@ -56,6 +57,7 @@ S.match_ids = S.match_ids or {} -- match IDs seen on screen this session (memory
 S.id_spots = S.id_spots or {}   -- the GFx objects showing a match ID in this world (memory only, see note_id)
 S.others = S.others or {}   -- the other players { name, tag, alias } (memory only, see Game.learn_others)
 S.aliases = S.aliases or {} -- their made-up names by real name: the same one all session (memory only)
+S.alias_used = S.alias_used or {}
 -- What the text hooks and the frame cost, counted for this run (tests; the Tempest profiler times it).
 S.perf = { masks = 0, cache_hits = 0, copy_passes = 0, chat_passes = 0, chat_lines = 0, id_checks = 0 }
 if S.captured then
@@ -88,7 +90,13 @@ local function compute(s)
 		local shown, hit = Text.mask(out, m)
 		if hit then out, changed = shown, true end
 	end
+	if cfg.others then
+		local shown, hit = Game.known(out, S)
+		if hit then out, changed = shown, true end
+	end
 	if cfg.match_id then
+		local alone = MatchId.alone(out)
+		if alone then return alone, true, false end   -- not a spot to check: a page rewritten when opened
 		local hidden, id_changed = MatchId.mask(out, S.match_ids)
 		if id_changed then return hidden, true, true end
 	end
@@ -183,6 +191,7 @@ local function min_units()
 		for _, name in ipairs(S.names) do min = math.min(min, math.max(Native.units(name), Text.MIN_REAL)) end
 	end
 	if cfg.match_id then
+		if not S.in_match then min = math.min(min, MatchId.MIN_ALONE) end   -- the match history
 		for _, label in ipairs(MatchId.labels) do min = math.min(min, Native.units(label) + MatchId.MIN_DIGITS) end
 	end
 	return min
@@ -200,6 +209,12 @@ end
 
 function learn_others(pc)
 	if pc and Game.learn_others(Game.others(pc), S, cfg.nickname) then retune_others() end
+end
+
+local function learn_friends(pc, t)
+	if S.in_match or t < (A.friends_next or 0) then return end
+	A.friends_next = t + FRIENDS_EVERY
+	if Game.learn_friends(pc, S, cfg.nickname) then forget() end
 end
 
 local sync_hooks
@@ -340,6 +355,7 @@ end
 
 function A.set_others(on)
 	cfg.others = on
+	A.friends_next = 0
 	save()
 	retune()
 end
@@ -415,7 +431,11 @@ local function copies_pass(pc, t)
 		end
 	end
 	A.shown = (cfg.game_copies and A.m) and Game.apply(slots, S, A.m, cfg.nickname) or 0
-	if cfg.game_copies and A.m and A.all_due then Game.apply(Game.home_slots(pc), S, A.m, cfg.nickname) end
+	if cfg.game_copies and A.m and A.all_due then
+		local card = Game.home_slots(pc)
+		Game.apply(card, S, A.m, cfg.nickname)
+		log("home screen card: %d name field(s)", #card)
+	end
 	if cfg.game_copies and A.m and (A.all_due or A.chat_due or t >= (A.chat_next or 0)) then
 		A.chat_next = t + CHAT_EVERY
 		local chat = Game.chat_slots(pc, (not A.all_due) and CHAT_TAIL or nil)
@@ -442,7 +462,10 @@ local function pass(t)
 			log("match started: loading screen hook removed")
 		end
 		if cfg.enabled then copies_pass(pc, t) end
-		if cfg.others then learn_others(pc) end
+		if cfg.others then
+			learn_others(pc)
+			learn_friends(pc, t)
+		end
 	end
 	if #S.id_spots > 0 and (cfg.match_id or A.ids_due) then refresh_ids() end
 	A.ids_due = false

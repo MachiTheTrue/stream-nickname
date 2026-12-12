@@ -6,11 +6,11 @@ Notes techniques : audit des écrans, architecture, limites, tests et validation
 |---|---|
 | Nom affiché | **Stream Nickname** (commande `streamnick`, préfixe de log `[streamnick]`) |
 | id | `paladins-streamnickname-81` |
-| Version | 0.5.0 (voir [CHANGELOG.md](CHANGELOG.md)) |
+| Version | 0.5.1 (voir [CHANGELOG.md](CHANGELOG.md)) |
 | Auteur | Machi Konno (Discord : machi.konno) |
 | Type | Mod Lua, dépend de `tempest-scripting>=1.1.0` |
 | Portée | **une seule fonction** : le nom du compte du joueur local remplacé par un pseudo sur l'écran de ce PC |
-| État | `check_lua.py` OK, `run_lua_tests.ps1` 3164/3164 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Vérifié en jeu (0.4.3–0.4.4, client français)** : ID de partie masqué, pseudo masqué dans l'interface et le chat, coût mesuré (voir « Mesure de la 0.4.4 ») ; le reste : [À valider en jeu](#à-valider-en-jeu) |
+| État | `check_lua.py` OK, `run_lua_tests.ps1` 3186/3186 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Vérifié en jeu (0.4.3–0.4.4, client français)** : ID de partie masqué, pseudo masqué dans l'interface et le chat, coût mesuré (voir « Mesure de la 0.4.4 ») ; le reste : [À valider en jeu](#à-valider-en-jeu) |
 
 ## Audit (build 8.1.5839.0)
 Sources : `types/tempest.d.lua` (Tempest Scripting 1.1.0), chaînes de `Tempest.Scripting32.dll`, listes d'exports `Work\Extracted\8.1.5839.0\upk\*_ls.txt` et `upk ls` de `GFxUI.upk` (lecture seule).
@@ -60,6 +60,11 @@ Ce qui reste, par couche :
 **0.4.5 : carte du joueur de l'accueil (bas droite).** Signalé par un joueur : à l'activation, la carte gardait l'ancien nom jusqu'à l'ouverture de l'onglet Groupe. Capture du 2026-12-05 : `m_sName` tenait déjà le pseudo, les champs de la carte le vrai nom. Le C++ (RVA `0x1483c70`) écrit le nom dans `UIComponent_PlayerName.m_mcNameStandard` (enfant `TF`) et dans chaque `m_mcNamePaidBattlePassStrokes[]`, à l'ouverture du salon et quand le groupe change. `G.home_slots` atteint ces champs par réflexion (`m_pMovie.m_Scenes["UIProfileMini"].m_PlayerName`) et les réécrit une fois par changement (`A.all_due`), jamais à chaque passe. `GetObject("TF")` est le seul enfant Scaleform nommé (`check_lua.py` refuse tout autre). `UIGameMoviePlayer.ForceDirty` écarté : il redemande un rendu, il ne réécrit aucun texte. **Non vérifié en jeu.**
 
 **0.5.0 : pseudos inventés pour les autres joueurs (option `others`, coupée par défaut).** `G.others` lit les noms (groupe, `MatchMembers` avec `pPlayerData`, `WorldInfo.GRI.PRIArray` sans `bBot`), `lib/sn_alias.lua` invente un pseudo par joueur (stable jusqu'à la fermeture, 24 joueurs gardés au plus). **Seul le texte affiché change, jamais `m_sName` ni `PlayerName` des autres** : le jeu s'en sert pour inviter, mettre en sourdine ou signaler, et un pseudo inventé pourrait viser un vrai inconnu ; `usc_toggle_player_mute` reçoit donc le vrai nom. Sélection des champions : le C++ écrit un nom une seule fois, dès son arrivée ; la liste est donc relue dans `mask` au moment d'un texte nouveau, avant la partie seulement. En partie, seul le `SetText` natif reste, avec la longueur du plus court nom comme garde (coût attendu `Tab` ouvert proche de la 0.4.3, 0,26 ms/image : **à mesurer**). **Non vérifié en jeu.**
+
+**0.5.1 : historique et amis.** Historique (`UIComponent_ProfileInfosHistoryRow.m_mcMatch`) : l'ID est seul dans sa case, `MatchId.alone` masque un texte fait uniquement de 9 chiffres ou plus, hors partie. Amis : `m_AllFriends`, `m_PortalFriends`, `m_CrossPlatformFriends`, `m_Blocks` (`UIDataPlayer`), lus toutes les 5 s au menu ; recherche par table (`G.known`), texte entier ou mot entier, même casse. Match passé ouvert : `m_SceneStack` → `UIProfile.m_UIScene.m_pInfos.m_pHistory.m_MatchDetails.m_pList.m_ListItems[].pDisplay.m_pData.sPlayer` (chemin repris de *historyfix*). Affichage confirmé en jeu par l'utilisateur (2026-12-12).
+
+### Mesure de la 0.5.1 (2026-12-12, `tempest.profile`, relevés de 10 s)
+Menu, tout activé : 0,103 → 0,093 ms/frame (~0,5 %) après la lecture unique de la longueur dans le hook natif ; ~780 appels/s, 100 % servis par le cache. **Pas encore mesuré en partie avec l'option `others`** : la garde de longueur y descend au nom le plus court des joueurs, donc davantage de cases du tableau sont lues avec `Tab` ouvert. Option coupée (par défaut) : même garde qu'en 0.4.4 (0,097 ms `Tab` ouvert).
 
 Tableau d'origine (0.1.0) :
 | Écran | Couche | Attendu | Vérifié en jeu |
@@ -155,7 +160,7 @@ powershell -ExecutionPolicy Bypass -File tests\run_lua_tests.ps1     # doit fini
 $T = "C:\FiF Project\Tools\TempestStudio\1.0.0-alpha.10"
 $M = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1"
 $K = "$env:USERPROFILE\.tempest-keys\machi-konno-v2"
-$P = "$M\dist\Paladins-StreamNickname-8.1-0.5.0.tempest"
+$P = "$M\dist\Paladins-StreamNickname-8.1-0.5.1.tempest"
 & "$T\tempest-cli.exe" mod pack   "$M\src" $P --key "$K.key"
 & "$T\tempest-cli.exe" mod verify $P --game-path "C:\Program Files (x86)\Steam\steamapps\common\Paladins"
 ```
@@ -178,7 +183,7 @@ Relevés de l'utilisateur (Ctrl+Shift+P, sans Reset entre les états) : menu ~0,
 - **Bug de l'ID de partie** (cases décochées puis recochées en pleine partie : numéro visible, même après Tab ou Échap) : le tableau des scores est construit par le C++ qui pose le texte à ses propres moments, pas à chaque ouverture de Tab ; au retour de l'option, rien ne réécrivait le texte déjà affiché (et l'option dépendait à tort de « Masquer mon nom »). Correction : les hooks retiennent l'objet GFx qui a montré l'ID (mémoire seulement, 4 au plus, oubliés au monde suivant) ; chaque changement d'option le remasque (ou rend le numéro) à l'image suivante, puis 4 vérifications par seconde tant que l'option est active.
 
 ### Mesure de la 0.4.2 et correctifs 0.4.3 (2026-12-07)
-Relevés (tout coché / tout décoché) : menu 0,196 / 0,095 ms ; sélection 0,179 / 0,092 ms ; partie Tab fermé 0,197 / 0,099 ms ; **partie Tab ouvert 0,575 ms (3,5 %, ~1648 appels/s), deux hooks d'adresse à ~8400 et ~7700 appels/s**, et l'ID **toujours visible** (`879551089`).
+Relevés (tout coché / tout décoché) : menu 0,196 / 0,095 ms ; sélection 0,179 / 0,092 ms ; partie Tab fermé 0,197 / 0,099 ms ; **partie Tab ouvert 0,575 ms (3,5 %, ~1648 appels/s), deux hooks d'adresse à ~8400 et ~7700 appels/s**, et l'ID **toujours visible** (`987654321`).
 - **Cause de l'ID visible** (trouvée dans `Paladins.exe`, lecture seule) : le tableau des scores cherche le champ `MatchIDTF`, formate le message 804888 (`PALADINS_MATCH_ID`) dans la langue du jeu, puis passe par un utilitaire (RVA `0xc36680`) qui appelle `UGFxObject::SetText` (`0xc342a0`, accroché) sur le champ texte `tf`. Le hook voyait donc bien le texte, mais le libellé était lu par `lang.find` dans la langue **par défaut de Tempest** (argument `-language=`, sinon INT) : en français, « ID partie : … » ne correspondait à rien. Correctif : `MatchId.setup(lang.find, { L.game_code(), "INT" })`, langue du moteur (`GetLanguage`). Probablement déjà la vraie cause du « bug de bascule » de la 0.4.1.
 - **Coût Tab ouvert** : le tableau remet tous ses textes à chaque image (~140 appels par image et par hook). En partie, seul `SetText` natif reste (l'ID) ; `SetString` et `INVOKE` seulement dans les menus avec le masquage des noms.
 
@@ -215,4 +220,5 @@ Relevés (tout coché / tout décoché) : menu 0,196 / 0,095 ms ; sélection 0,1
 10. ID de partie : en partie, décocher les trois cases puis les recocher (dans les deux ordres) : le numéro réapparaît quand « Masquer l'ID de partie » est décochée et redevient des astérisques à l'image suivante quand elle est recochée, sans rouvrir `Tab`.
 11. Accueil (0.4.5), sans ouvrir l'onglet Groupe : activer le masquage, changer de pseudo, couper le masquage ; la carte en bas à droite doit suivre à chaque fois, tout de suite.
 12. Autres joueurs (0.5.0), option activée au menu : sélection des champions (aucun vrai nom, même un instant), carte 5v5, `Tab`, barres d'équipe, noms au-dessus des personnages, fil des éliminations, chat, fin de partie ; un joueur garde le même pseudo partout ; la sourdine depuis `Tab` agit sur le bon joueur ; coût au profileur `Tab` ouvert et fermé.
+13. 0.5.1 : historique du profil (IDs en astérisques), détail d'un match passé, liste d'amis, groupe, invitation reçue (pseudos inventés). Le log doit dire `home screen card: 3` champs ou plus, jamais 0 au menu.
 9. Relever chaque écran qui montre encore le vrai nom (capture sans nom visible, ou description) : il passera par une donnée native non couverte.

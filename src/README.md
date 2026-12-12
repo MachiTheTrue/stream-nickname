@@ -17,7 +17,7 @@ friends, the game's servers, replays and match history still show your account's
 gives no gameplay advantage, sends nothing over the network and changes no game file.
 
 Turn it on before going live: a text the game wrote before the mod knew your name keeps it until the
-game writes it again. Match history and profiles are not covered.
+game writes it again. Your own name in match history and profiles is not covered.
 
 ## How it works
 - **Game copies of your name:** the copies used by the menus, party, champion select and chat are
@@ -37,17 +37,17 @@ game writes it again. Match history and profiles are not covered.
   the native hooks.
 
 ## Match ID
-The scoreboard (Tab) shows the match ID, which match-history sites can use to list every player of
+The scoreboard (Tab) and the match history show the match ID, which match-history sites can use to list every player of
 the match. The option **"Hide the match ID"** (on by default, also with name masking off) shows asterisks
 instead of the number; the label is read from the game's own localization (lang.find). No fake number is shown (it could belong to a real
 match of other players). Match IDs are kept in memory only, never written to the log or the settings.
 
 ## Other players' names
-The option **"Disguise other players' names"** (off by default) shows everyone else in your match and
-party under a made-up player name, the same one until you close the game, so viewers cannot look
+The option **"Disguise other players' names"** (off by default) shows your friends and everyone else in
+your match and party under a made-up player name, the same one until you close the game, so viewers cannot look
 them up. Only text on its way to the screen is edited; the game's data about other players is never
 changed. Their names are kept in memory only, never written to the log or the settings. Turn it off
-before you report or add someone. Friends list, profiles and match history are not covered.
+before you report or add someone. Other players' profiles are not covered.
 
 ## Keys, commands, languages
 - `Ctrl+Shift+N`: settings (on / off, nickname, status, and a Settings section for the language, the

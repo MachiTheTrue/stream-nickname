@@ -118,6 +118,8 @@ local function world()
 	local w = {}
 	w.self_ui = Obj { bIsSelf = true, m_sName = REAL }
 	w.friend = Obj { bIsSelf = false, m_sName = "Buddy" }
+	w.pal = Obj { m_sName = "PalOne" }
+	w.steam_pal = Obj { m_sName = "Steam Pal" }
 	w.mm_self = Obj { m_sName = REAL, pPlayerData = w.self_ui }
 	w.fan_pd = Obj { bIsSelf = false, m_sName = REAL .. "Fan" }
 	w.mm_fan = Obj { m_sName = REAL .. "Fan", pPlayerData = w.fan_pd }
@@ -126,7 +128,8 @@ local function world()
 	w.chat_mine = Obj { m_sSender = REAL, m_sMessage = "gg" }
 	w.chat_other = Obj { m_sSender = "Buddy", m_sMessage = "nice one " .. REAL .. ", " .. REAL .. "Fan" }
 	local dm = Obj {
-		m_Social = Obj { m_Party = Arr { w.self_ui, w.friend } },
+		m_Social = Obj { m_Party = Arr { w.self_ui, w.friend }, m_AllFriends = Arr { w.pal },
+			m_PortalFriends = Arr { w.steam_pal }, m_CrossPlatformFriends = Arr {}, m_Blocks = Arr {} },
 		m_Match = Obj { MatchMembers = Arr { w.mm_self, w.mm_fan, w.mm_bot } },
 		m_Chat = Obj { m_AllChatData = Arr { { ChatData = Arr { w.chat_mine, w.chat_other } } } },
 	}
@@ -158,7 +161,14 @@ local function world()
 		end,
 	})
 	w.card_text = function() return w.card[1].text .. "," .. w.card[2].text .. "," .. w.card[3].text end
-	w.hud = Obj { m_pMovie = w.movie, m_PlayerCTAName = REAL }
+	-- the profile, with a past match opened
+	local function entry(name, own)
+		return { pDisplay = Obj { m_pData = Obj { sPlayer = name, bLocal = own or false } } }
+	end
+	w.past = { entry(REAL, true), entry("PastFoe"), entry("*****") }
+	local profile = Obj({ m_UIScene = Obj { m_pInfos = Obj { m_pHistory = Obj { m_MatchDetails = Obj {
+		m_pList = Obj { m_ListItems = Arr(w.past) } } } } } }, { is_a = function(_, c) return c == "TgClient.UIProfile" end })
+	w.hud = Obj { m_pMovie = w.movie, m_PlayerCTAName = REAL, m_SceneStack = Arr { profile } }
 	w.steam_asks = 0
 	w.lp = Obj({}, {
 		is_a = function(_, c) return c == "Engine.LocalPlayer" end,
@@ -1499,9 +1509,9 @@ do
 		native_hook("SET_TEXT").fn(function() return 0 end, tf:ptr(), f)
 		return WSTR[MEM[f]]
 	end
-	eq(scoreboard("ID partie\194\160: 879551089"), "ID partie\194\160: *********", "French scoreboard: the match ID hidden")
-	eq(scoreboard("ID partie\194\160: 879551089"), "ID partie\194\160: *********", "set again next frame: still hidden")
-	eq(scoreboard("Match ID: 879551089"), "Match ID: *********", "English label still known")
+	eq(scoreboard("ID partie\194\160: 987654321"), "ID partie\194\160: *********", "French scoreboard: the match ID hidden")
+	eq(scoreboard("ID partie\194\160: 987654321"), "ID partie\194\160: *********", "set again next frame: still hidden")
+	eq(scoreboard("Match ID: 987654321"), "Match ID: *********", "English label still known")
 	eq(match.pri.PlayerName, "Nick", "the scoreboard names come from the rewritten player info")
 
 	-- the length guard (Tab open: the scoreboard sets its cells every frame): short texts are not read
@@ -1520,7 +1530,7 @@ do
 	reads = 0
 	eq(scoreboard("Gold 123456789"), "Gold 123456789", "a 14-character text: left alone")
 	eq(reads, 0, "and not read")
-	eq(scoreboard("ID partie\194\160: 879551089"), "ID partie\194\160: *********", "the match ID still hidden")
+	eq(scoreboard("ID partie\194\160: 987654321"), "ID partie\194\160: *********", "the match ID still hidden")
 	eq(reads, 1, "only the match ID text is read")
 	memory.read_wstr = read_wstr
 	CMDS.streamnick(PC, "on", { "on" })
@@ -1571,6 +1581,7 @@ do
 	MOCK.toggle["Disguise other players' names"] = true
 	draw()
 	eq(CONFIG_FILE.others, true, "saved: on")
+	draw()
 	-- champion select: the name is written as soon as it arrives, before any pass
 	m.friend.m_sName = "Late"
 	local late = native("SET_TEXT", "Late")
@@ -1579,6 +1590,16 @@ do
 	local fan = native("SET_TEXT", REAL .. "Fan")
 	check(fan ~= REAL .. "Fan" and fan ~= late, "each player has their own")
 	eq(native("SET_TEXT", REAL), "Nick", "own name: still the nickname")
+	local pal = native("SET_TEXT", "PalOne")
+	check(pal ~= "PalOne", "friends list: disguised")
+	check(native("SET_TEXT", "Steam Pal") ~= "Steam Pal", "a Steam friend's name with a space too")
+	eq(native("SET_TEXT", "PalOne invites you"), pal .. " invites you", "an invitation from a friend")
+	eq(native("SET_TEXT", "palone"), "palone", "friends: same letter case only")
+	check(native("SET_TEXT", "PastFoe") ~= "PastFoe", "a past match opened in the history: disguised")
+	eq(native("SET_TEXT", "*****"), "*****", "a private account stays as the game shows it")
+	eq(native("SET_TEXT", "1234567890"), "**********", "match history: the match ID hidden")
+	eq(native("SET_TEXT", "12345678"), "12345678", "a shorter number is not a match ID")
+	eq(native("SET_TEXT", "08/12/2026 20:28"), "08/12/2026 20:28", "dates left alone")
 	eq(native("SET_TEXT", "BotBuddy"), "BotBuddy", "a bot keeps its name")
 	eq(native("SET_TEXT", "Later"), "Later", "whole words only")
 
@@ -1610,11 +1631,8 @@ do
 		n.friend.m_sName = "Guest" .. i
 		native("SET_TEXT", "Guest" .. i)
 	end
-	check(#SN.others <= 24, "at most 24 players remembered at a time")
-	eq(native("SET_TEXT", "Late"), "Late", "someone who left long ago is forgotten")
-	n.friend.m_sName = "Late"
-	draw()
-	eq(native("SET_TEXT", "Late"), late, "back: the same made-up name")
+	check(#SN.others <= 32, "at most 32 players looked for in every text")
+	eq(native("SET_TEXT", "Late"), late, "someone met long ago keeps their made-up name")
 
 	-- works alone, and off again
 	CMDS.streamnick(PC, "off", { "off" })
@@ -1624,6 +1642,8 @@ do
 	MOCK.toggle["Disguise other players' names"] = true
 	draw()
 	eq(native("SET_TEXT", "Zed_Real"), "Zed_Real", "off: the real names are back")
+	eq(native("SET_TEXT", "PalOne"), "PalOne", "off: friends too")
+	eq(native("SET_TEXT", "1234567890"), "**********", "match history: hidden without any name masking")
 	for _, l in ipairs(LOG) do
 		check(not l:find("Zed_Real", 1, true) and not l:find(foe, 1, true), "no other player's name in the log")
 	end

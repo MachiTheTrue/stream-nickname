@@ -222,7 +222,7 @@ for name, text in FILES.items():
         # a window raises)
         if not ((name == "lib/sn_hooks.lua" and "pcall(set, e.h.spec" in line)
                 or (name == "lib/sn_native.lua" and "pcall(memory.hook, st.fn[target], function(_, this, a, b)" in line)
-                or (name == "lib/sn_native.lua" and "pcall(N.rewrite, st, target, mask, this, a, b)" in line)
+                or (name == "lib/sn_native.lua" and "pcall(N.rewrite, st, target, mask, this, a, b, text)" in line)
                 or (name == "lib/sn_native.lua" and "pcall(memory.call, fn, dst, tmp)" in line)
                 or (name == "lib/sn_ui.lua" and "local ok, err = pcall(fn)" in line)):
             err(f"{name}:{text.count(chr(10), 0, m.start()) + 1}: pcall hors de l'installation des hooks")
@@ -332,7 +332,7 @@ for want, what in (
     if not re.search(want, main):
         err(what + " manquant")
 nat = FILES.get("lib/sn_native.lua", "")
-if "if skip(st, target, a, b) then return end" not in nat or "num - 1 < (min or 1)" not in nat:
+if "if st.min_units == math.huge then return end" not in nat or "if not text then return end" not in nat or "num - 1 < (min or 1)" not in nat:
     err("lib/sn_native.lua : filtre de longueur avant lecture du texte manquant")
 # Tempest review (2026-12-07, profiler in a match): polling a few times a second at most, event hooks
 # rather than polling, only the hooks the screen needs, the match ID hidden again after a switch.

@@ -16,6 +16,7 @@ M.KEY = "PALADINS_MATCH_ID"
 M.FALLBACK = "Match ID:"   -- only when the game's localization gives no usable message
 M.MIN_DIGITS = 6           -- shorter numbers are never remembered (scores, gold, levels...)
 M.MAX_SEEN = 20
+M.MIN_ALONE = 9            -- the match history shows the ID alone in its cell: a bare number this long is one
 
 M.labels = { M.FALLBACK:lower() }
 
@@ -77,6 +78,11 @@ local function remember(seen, digits)
 	end
 	if #seen >= M.MAX_SEEN then table.remove(seen, 1) end
 	seen[#seen + 1] = digits
+end
+
+-- A text that is only a match ID (the match history) -> asterisks, or nil.
+function M.alone(s)
+	return #s >= M.MIN_ALONE and s:find("^%d+$") and string.rep("*", #s) or nil
 end
 
 -- s with the match ID hidden; the second result says whether it changed. `seen` (a list kept in

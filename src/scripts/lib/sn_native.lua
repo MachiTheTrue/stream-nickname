@@ -101,11 +101,9 @@ N.TARGETS = {
 	INVOKE = { args = 3 },
 }
 
--- The FString at `addr` masked in place. Returns the original and the masked text, and the match ID
--- flag, when it changed.
-local function rewrite_at(st, mask, addr)
-	local text = fstring(addr, st.min_units)
-	if not text then return nil end
+-- `text`, read from the FString at `addr`, masked in place. Returns the original and the masked text,
+-- and the match ID flag, when it changed.
+local function rewrite_at(st, mask, addr, text)
 	local masked, changed, id = mask(text)
 	if not changed then return nil end
 	assign(st.fn.FSTRING_ASSIGN, addr, masked)
@@ -113,37 +111,34 @@ local function rewrite_at(st, mask, addr)
 	return text, masked, id
 end
 
--- One call of a hooked function: rewrites each text that holds something masked. Returns a label
--- for the log when a text was rewritten (for an invoke, the ActionScript method; never a player name).
-function N.rewrite(st, target, mask, this, a, b)
+-- One call of a hooked function: rewrites each text that holds something masked; `text` is the one a
+-- SetText / SetString call sets, already read. Returns a label for the log when a text was rewritten (for an invoke, the ActionScript method; never a player name).
+function N.rewrite(st, target, mask, this, a, b, text)
 	if target == "INVOKE" then
 		local hit = false
 		for _, addr in ipairs(invoke_texts(b)) do
-			if rewrite_at(st, mask, addr) then hit = true end
+			local arg = fstring(addr, st.min_units)
+			if arg and rewrite_at(st, mask, addr, arg) then hit = true end
 		end
 		return hit and (fstring(a) or "invoke") or nil
 	end
-	local raw, masked, id = rewrite_at(st, mask, target == "SET_TEXT" and a or b)
+	local raw, masked, id = rewrite_at(st, mask, target == "SET_TEXT" and a or b, text)
 	if not raw then return nil end
 	if id and st.on_id then st.on_id(this, target == "SET_STRING" and fstring(a) or nil, raw, masked) end
 	return target == "SET_TEXT" and "SetText" or "SetString"
 end
 
--- true when the call has nothing worth reading: nothing to mask, or (SetText / SetString) a text
--- shorter than st.min_units. Checked before anything else, as the hook runs thousands of times a
--- second with the scoreboard open.
-local function skip(st, target, a, b)
-	if st.min_units == math.huge then return true end
-	if target == "INVOKE" then return false end
-	local text = target == "SET_TEXT" and a or b
-	return not memory.readable(text, 16) or memory.read_i32(text + 8) - 1 < st.min_units
-end
-
 local function install(st, target)
 	local mask, log = st.mask, st.log
 	local ok, id = pcall(memory.hook, st.fn[target], function(_, this, a, b)
-		if skip(st, target, a, b) then return end
-		local done, r = pcall(N.rewrite, st, target, mask, this, a, b)
+		if st.min_units == math.huge then return end   -- nothing to mask
+		-- The length guard (fstring) comes first: with the scoreboard open this runs thousands of times a second.
+		local text
+		if target ~= "INVOKE" then
+			text = fstring(target == "SET_TEXT" and a or b, st.min_units)
+			if not text then return end
+		end
+		local done, r = pcall(N.rewrite, st, target, mask, this, a, b, text)
 		if not done then
 			st.errors = st.errors + 1
 			if st.errors == 1 then log("native text: %s", tostring(r)) end
