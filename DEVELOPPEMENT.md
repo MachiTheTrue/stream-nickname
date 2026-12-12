@@ -6,11 +6,11 @@ Notes techniques : audit des écrans, architecture, limites, tests et validation
 |---|---|
 | Nom affiché | **Stream Nickname** (commande `streamnick`, préfixe de log `[streamnick]`) |
 | id | `paladins-streamnickname-81` |
-| Version | 0.4.4 (voir [CHANGELOG.md](CHANGELOG.md)) |
+| Version | 0.4.5 (voir [CHANGELOG.md](CHANGELOG.md)) |
 | Auteur | Machi Konno (Discord : machi.konno) |
 | Type | Mod Lua, dépend de `tempest-scripting>=1.1.0` |
 | Portée | **une seule fonction** : le nom du compte du joueur local remplacé par un pseudo sur l'écran de ce PC |
-| État | `check_lua.py` OK, `run_lua_tests.ps1` 2956/2956 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Vérifié en jeu (0.4.3–0.4.4, client français)** : ID de partie masqué, pseudo masqué dans l'interface et le chat, coût mesuré (voir « Mesure de la 0.4.4 ») ; le reste : [À valider en jeu](#à-valider-en-jeu) |
+| État | `check_lua.py` OK, `run_lua_tests.ps1` 3024/3024 (Lua 5.1 du jeu, Tempest et objets du jeu simulés). **Vérifié en jeu (0.4.3–0.4.4, client français)** : ID de partie masqué, pseudo masqué dans l'interface et le chat, coût mesuré (voir « Mesure de la 0.4.4 ») ; le reste : [À valider en jeu](#à-valider-en-jeu) |
 
 ## Audit (build 8.1.5839.0)
 Sources : `types/tempest.d.lua` (Tempest Scripting 1.1.0), chaînes de `Tempest.Scripting32.dll`, listes d'exports `Work\Extracted\8.1.5839.0\upk\*_ls.txt` et `upk ls` de `GFxUI.upk` (lecture seule).
@@ -56,6 +56,8 @@ Ce qui reste, par couche :
 | Historique des parties, profil | **non couvert** (aucune référence par réflexion vers `UIData_PlayerMatchRecord`) |
 
 **À vérifier en jeu (0.3.2)** : menu principal (bas droite), groupe, sélection des champions, chat du HUD, fil des éliminations, carte 5v5 ; coût des hooks natifs (FPS en partie).
+
+**0.4.5 : carte du joueur de l'accueil (bas droite).** Signalé par un joueur : à l'activation, la carte gardait l'ancien nom jusqu'à l'ouverture de l'onglet Groupe. Capture du 2026-12-05 : `m_sName` tenait déjà le pseudo, les champs de la carte le vrai nom. Le C++ (RVA `0x1483c70`) écrit le nom dans `UIComponent_PlayerName.m_mcNameStandard` (enfant `TF`) et dans chaque `m_mcNamePaidBattlePassStrokes[]`, à l'ouverture du salon et quand le groupe change. `G.home_slots` atteint ces champs par réflexion (`m_pMovie.m_Scenes["UIProfileMini"].m_PlayerName`) et les réécrit une fois par changement (`A.all_due`), jamais à chaque passe. `GetObject("TF")` est le seul enfant Scaleform nommé (`check_lua.py` refuse tout autre). `UIGameMoviePlayer.ForceDirty` écarté : il redemande un rendu, il ne réécrit aucun texte. **Non vérifié en jeu.**
 
 Tableau d'origine (0.1.0) :
 | Écran | Couche | Attendu | Vérifié en jeu |
@@ -150,7 +152,7 @@ powershell -ExecutionPolicy Bypass -File tests\run_lua_tests.ps1     # doit fini
 $T = "C:\FiF Project\Tools\TempestStudio\1.0.0-alpha.10"
 $M = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1"
 $K = "$env:USERPROFILE\.tempest-keys\machi-konno-v2"
-$P = "$M\dist\Paladins-StreamNickname-8.1-0.4.4.tempest"
+$P = "$M\dist\Paladins-StreamNickname-8.1-0.4.5.tempest"
 & "$T\tempest-cli.exe" mod pack   "$M\src" $P --key "$K.key"
 & "$T\tempest-cli.exe" mod verify $P --game-path "C:\Program Files (x86)\Steam\steamapps\common\Paladins"
 ```
@@ -208,4 +210,5 @@ Relevés (tout coché / tout décoché) : menu 0,196 / 0,095 ms ; sélection 0,1
 7. Désactivation (`Ctrl+Shift+N`) : le vrai nom revient dans les écrans ouverts ; aucune trace après redémarrage du jeu.
 8. Coût : `tempest_perf` (Ctrl+Shift+P), **Reset entre chaque état**, environ 10 s par état — relever `ms/frame`, `% frame` et `calls/s` du mod dans le menu (masquage actif, puis coupé), en sélection, en partie `Tab` fermé puis ouvert, et avec un long chat (voir « Règles de la revue Tempest »). En partie, le log doit dire `match started: loading screen hook removed` et le hook `INVOKE` ne doit plus apparaître.
 10. ID de partie : en partie, décocher les trois cases puis les recocher (dans les deux ordres) : le numéro réapparaît quand « Masquer l'ID de partie » est décochée et redevient des astérisques à l'image suivante quand elle est recochée, sans rouvrir `Tab`.
+11. Accueil (0.4.5), sans ouvrir l'onglet Groupe : activer le masquage, changer de pseudo, couper le masquage ; la carte en bas à droite doit suivre à chaque fois, tout de suite.
 9. Relever chaque écran qui montre encore le vrai nom (capture sans nom visible, ou description) : il passera par une donnée native non couverte.

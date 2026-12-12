@@ -113,6 +113,7 @@ local function Arr(list)
 	return u
 end
 
+local LOG, TOASTS, HOOKS, KEYS, CMDS = {}, {}, {}, {}, {}
 local function world()
 	local w = {}
 	w.self_ui = Obj { bIsSelf = true, m_sName = REAL }
@@ -129,7 +130,34 @@ local function world()
 		m_Match = Obj { MatchMembers = Arr { w.mm_self, w.mm_fan, w.mm_bot } },
 		m_Chat = Obj { m_AllChatData = Arr { { ChatData = Arr { w.chat_mine, w.chat_other } } } },
 	}
-	w.movie = Obj { m_UIDataManager = dm }
+	-- the home screen's player card: written once by the game, before any nickname; like the real
+	-- GFxObject.SetText, a write from Lua goes through the mod's own text hook
+	w.card, w.card_reads = {}, 0
+	local function name_field()
+		local st = { text = STEAM }
+		w.card[#w.card + 1] = st
+		return Obj({}, {
+			GetText = function() w.card_reads = w.card_reads + 1 return st.text end,
+			SetText = function(o, text)
+				local p = { Text = text }
+				for _, h in pairs(HOOKS) do
+					if h.spec == "GFxUI.GFxObject.SetText" then h.fn(o, p) end
+				end
+				st.text = p.Text
+			end,
+		})
+	end
+	local plain = name_field()
+	local card = Obj { m_PlayerName = Obj {
+		m_mcNameStandard = Obj({}, { GetObject = function(_, n) return n == "TF" and plain or nil end }),
+		m_mcNamePaidBattlePassStrokes = Arr { name_field(), name_field() },
+	} }
+	w.movie = Obj({ m_UIDataManager = dm, m_Scenes = true }, {
+		map = function(_, name)
+			return { get = function(_, k) return name == "m_Scenes" and k == "UIProfileMini" and card or nil end }
+		end,
+	})
+	w.card_text = function() return w.card[1].text .. "," .. w.card[2].text .. "," .. w.card[3].text end
 	w.hud = Obj { m_pMovie = w.movie, m_PlayerCTAName = REAL }
 	w.steam_asks = 0
 	w.lp = Obj({}, {
@@ -149,7 +177,6 @@ local function range_world()
 end
 
 -- ------------------------------------------------------------------ tempest mock
-local LOG, TOASTS, HOOKS, KEYS, CMDS = {}, {}, {}, {}, {}
 local CONFIG_FILE, SAVES = {}, 0
 local REFUSE = {}
 local PC, LANG_CODE = nil, "INT"
@@ -950,6 +977,8 @@ check(shown("What it cannot change"), "the boundary is explained")
 check(shown("Other players in your match or party, your in-game friends, the game's servers, replays and match history still show your account's real username"), "other players, servers, replays and history still see the real username")
 eq(CAPTURE, true, "mouse given to the window")
 eq(W.self_ui.m_sName, REAL, "nothing rewritten before the nickname is set")
+eq(W.card_reads, 0, "home screen card not even read while masking is off")
+local CARD_REAL = STEAM .. "," .. STEAM .. "," .. STEAM
 eq(MOCK.buttons["Start masking"], "disabled", "start disabled without a nickname")
 
 section("main: quick start")
@@ -974,6 +1003,7 @@ check(TOASTS[#TOASTS]:find("Nick", 1, true) ~= nil, "toast names the nickname")
 draw()
 eq(CAPTURE, false, "mouse back to the game once closed")
 eq(W.self_ui.m_sName, "Nick", "menu / party copy shows the nickname")
+eq(W.card_text(), "Nick,Nick,Nick", "home screen card, written before the nickname, shows it at once")
 eq(W.mm_self.m_sName, "Nick", "champion select / loading copy shows the nickname")
 eq(W.pri.PlayerName, "Nick", "scoreboard / kill feed copy shows the nickname")
 eq(W.pri.c_PlayerNameWithTag, "Nick", "tagged copy hides the tag too")
@@ -1026,6 +1056,12 @@ eq(CONFIG_FILE.nickname, "Other", "new nickname saved")
 draw()
 eq(W.self_ui.m_sName, "Other", "copies show the new nickname")
 eq(W.pri.PlayerName, "Other", "player info shows the new nickname")
+eq(W.card_text(), "Other,Other,Other", "home screen card shows the new nickname")
+do
+	local before = W.card_reads
+	for _ = 1, 20 do draw() end
+	eq(W.card_reads, before, "home screen card read on a change only, never polled")
+end
 eq(#shared.streamnick.names, 2, "the old nickname is not taken for an account name (account + Steam)")
 local sp2 = { S = "Nick and " .. REAL }
 hook_for("GFxUI.GFxObject.SetString").fn(nil, sp2)
@@ -1038,6 +1074,7 @@ eq(CONFIG_FILE.game_copies, false, "saved: copies off")
 eq(W.self_ui.m_sName, REAL, "copies restored")
 draw()
 eq(W.pri.PlayerName, REAL, "copies stay restored")
+eq(W.card_text(), CARD_REAL, "home screen card restored (its own name, not masked again by the hooks)")
 check(hook_count() > 0, "hooks still active")
 eq(native_count(), 1, "game copies off: only the native SetText stays, for the match ID")
 check(native_hook("INVOKE") == nil, "the loading card hook removed with the game copies")
@@ -1046,6 +1083,7 @@ MOCK.toggle["Also mask menus, chat and the loading screen"] = true
 draw()
 draw()
 eq(W.pri.PlayerName, "Other", "copies on again")
+eq(W.card_text(), "Other,Other,Other", "home screen card too")
 eq(native_count(), 3, "native text hooks back with the game copies")
 
 section("main: match ID")
@@ -1164,12 +1202,14 @@ eq(W.self_ui.m_sName, REAL, "copies restored")
 eq(TOASTS[#TOASTS], "Stream Nickname: off", "toast says off")
 draw()
 eq(W.pri.PlayerName, REAL, "nothing rewritten while off")
+eq(W.card_text(), CARD_REAL, "home screen card restored")
 check(shown("Masking is off."), "status says off")
 CMDS.streamnick(PC, "on", { "on" })
 draw()
 eq(CONFIG_FILE.enabled, true, "console 'streamnick on'")
 draw()
 eq(W.pri.PlayerName, "Other", "masked again")
+eq(W.card_text(), "Other,Other,Other", "home screen card masked again")
 MOCK.close.sn_settings = true
 draw()
 eq(CAPTURE, false, "window closed by its close button")

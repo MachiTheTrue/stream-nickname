@@ -32,6 +32,16 @@ local function key(slot)
 	return tostring(slot.o:ptr()) .. "." .. slot.prop
 end
 
+-- A slot's text: a property, or for a "text" slot what a GFx text field shows.
+local function read(slot)
+	if slot.kind == "text" then return slot.o:GetText() end
+	return slot.o[slot.prop]
+end
+
+local function write(slot, s)
+	if slot.kind == "text" then slot.o:SetText(s) else slot.o[slot.prop] = s end
+end
+
 local function listed(list, v)
 	for _, x in ipairs(list) do
 		if Text.same(x, v) then return true end
@@ -102,6 +112,25 @@ function G.chat_slots(pc, tail)
 	return out
 end
 
+-- The player card of the home screen (bottom right: UIProfileMini.m_PlayerName, UIComponent_PlayerName).
+-- The game's C++ code writes the name on it once, when the lobby opens, and does not look at m_sName
+-- again until the party changes: a nickname set later would not show. It fills two things: the plain
+-- name (a clip with its text field) and the layers of the VIP name (text fields).
+function G.home_slots(pc)
+	local out = {}
+	local movie = field(field(pc, "myHUD"), "m_pMovie")
+	if not (movie and movie:has("m_Scenes")) then return out end
+	local card = field(movie:map("m_Scenes", "name", "object"):get("UIProfileMini"), "m_PlayerName")
+	if not card then return out end
+	local function add(o)
+		if o then out[#out + 1] = { o = o, prop = "text", kind = "text" } end
+	end
+	local plain = card.m_mcNameStandard
+	add(plain and plain:GetObject("TF"))
+	for _, layer in card.m_mcNamePaidBattlePassStrokes:items() do add(layer) end
+	return out
+end
+
 -- Learn the account name(s) and the clan tag. S.names / S.tag live in memory only. A value that is
 -- (or was, this session) the nickname is never learnt. true when something new was learnt.
 function G.learn(slots, pri, S, nick, platform)
@@ -151,9 +180,9 @@ end
 function G.apply(slots, S, m, nick)
 	local shown = 0
 	for _, slot in ipairs(slots) do
-		local v = slot.o[slot.prop]
+		local v = read(slot)
 		local new
-		if slot.kind == "tagged" then
+		if slot.kind == "tagged" or slot.kind == "text" then
 			local masked, changed = Text.mask(v, m)
 			if changed then new = masked end
 		elseif listed(S.names, v) then
@@ -161,7 +190,7 @@ function G.apply(slots, S, m, nick)
 		end
 		if new and new ~= v then
 			S.orig[key(slot)] = v
-			slot.o[slot.prop] = new
+			write(slot, new)
 			v = new
 		end
 		if type(v) == "string" and v:find(m.nick_pat) then
@@ -174,11 +203,11 @@ end
 -- Put the account name back wherever the slot still shows `nick` (masking off, nickname changed).
 function G.restore(slots, S, nick)
 	for _, slot in ipairs(slots) do
-		local v = slot.o[slot.prop]
+		local v = read(slot)
 		local k = key(slot)
 		local orig = S.orig[k] or (slot.kind ~= "tagged" and S.names[1]) or nil
 		if type(v) == "string" and nick ~= "" and Text.same(v, nick) and orig then
-			slot.o[slot.prop] = orig
+			write(slot, orig)
 		end
 		S.orig[k] = nil
 	end

@@ -17,7 +17,7 @@
 -- The account name and the platform (Steam) name are kept in memory for the session, never written
 -- to a file, the log or the mod's windows.
 
-local VERSION = "0.4.4"
+local VERSION = "0.4.5"
 local AUTHOR, DISCORD = "Machi Konno", "machi.konno"
 local COMMAND = "streamnick"
 local PLATFORM_EVERY = 10   -- seconds between two asks of the platform (Steam) name
@@ -184,13 +184,15 @@ end
 
 function A.rebuild()
 	A.m = cfg.enabled and Text.context(S.names, cfg.nickname, S.tag) or nil
-	A.chat_all = true   -- the next chat pass reads every line once
+	A.all_due = true   -- the next pass rewrites the home screen and every chat line once
 	retune()
 end
 
 local function restore_copies(nick)
+	A.active = false   -- the text hooks let the real name back on the home screen; retune() sets it again
 	local pc = tempest.local_player()
 	if pc then
+		Game.restore(Game.home_slots(pc), S, nick)
 		Game.restore((Game.slots(pc)), S, nick)
 		Game.restore(Game.chat_slots(pc), S, nick)
 	end
@@ -293,8 +295,8 @@ function A.set_game_copies(on)
 	if not on and cfg.enabled then restore_copies(cfg.nickname) end
 	cfg.game_copies = on
 	save()
-	A.chat_all = on   -- copies back on: the next chat pass reads every line once
-	sync_hooks()
+	A.all_due = on   -- copies back on: the home screen and every chat line are rewritten once
+	retune()
 end
 
 function A.set_match_id(on)
@@ -374,10 +376,11 @@ local function copies_pass(pc, t)
 		end
 	end
 	A.shown = (cfg.game_copies and A.m) and Game.apply(slots, S, A.m, cfg.nickname) or 0
-	if cfg.game_copies and A.m and (A.chat_all or A.chat_due or t >= (A.chat_next or 0)) then
+	if cfg.game_copies and A.m and A.all_due then Game.apply(Game.home_slots(pc), S, A.m, cfg.nickname) end
+	if cfg.game_copies and A.m and (A.all_due or A.chat_due or t >= (A.chat_next or 0)) then
 		A.chat_next = t + CHAT_EVERY
-		local chat = Game.chat_slots(pc, (not A.chat_all) and CHAT_TAIL or nil)
-		A.chat_all, A.chat_due = false, false
+		local chat = Game.chat_slots(pc, (not A.all_due) and CHAT_TAIL or nil)
+		A.all_due, A.chat_due = false, false
 		S.perf.chat_passes = S.perf.chat_passes + 1
 		S.perf.chat_lines = S.perf.chat_lines + #chat
 		Game.apply(chat, S, A.m, cfg.nickname)

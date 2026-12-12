@@ -4,6 +4,12 @@ Target game build: **8.1.5839.0** (Wekono's Wake Hotfix 1). Author: **Machi Konn
 
 One `## X.Y.Z — YYYY-MM-DD` section per version, newest first. Versions follow Semantic Versioning (`MAJOR.MINOR.PATCH`); `src/manifest.toml` is the reference and `check-version.ps1` checks that every file says the same.
 
+## 0.4.5 — 2026-12-12
+The home screen's player card follows the nickname at once (player report).
+
+- **Home screen (bottom right):** after turning masking on or changing the nickname, the card kept the previous name until the party tab was opened. The game's C++ code writes the name on that card once, when the lobby opens, and only again when the party changes, so no hook saw it. The card's name fields are now rewritten when the account name is found, when a switch changes and when the nickname changes, and get the real name back when masking is turned off. They are reached through script properties (`UIProfileMini.m_PlayerName`) and are never polled.
+- **Tests:** a card written before the nickname, nickname change, game copies off and on, masking off and on, no read between changes. **Tests:** 3024 checks.
+
 ## 0.4.4 — 2026-12-07
 Cheaper native hook with the scoreboard open (Tab).
 

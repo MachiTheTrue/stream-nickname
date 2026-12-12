@@ -198,7 +198,8 @@ FORBIDDEN = {
     r"\bdump_sdk\b|\bgame_dir\b": "dump du SDK / fichiers du jeu",
     r":\s*(?:SetName|ServerChangeName|SetPlayerName|ServerSetName)\s*\(": "appel du jeu qui touche au nom côté serveur",
     r"tempest\.(?:log|toast)\([^\n]*S\.names\[": "le nom du compte écrit dans le journal ou un toast",
-    r":\s*(?:GetVariableString|SetVariableString|FindScene|GetObject)\s*\(": "chemin Scaleform codé en dur",
+    # (the only child allowed: the text field of a name clip that a script property gives, G.home_slots)
+    r":\s*(?:(?:GetVariableString|SetVariableString|FindScene)\s*\(|GetObject\s*\((?!\"TF\"\)))": "chemin Scaleform codé en dur",
     r"\btempest\.find_object\b": "objet cherché par un nom deviné",
     r"\b\w+\.has\s+and\b|\b\w+\.(?:GetObject|is_a)\s+and\b": "vérification défensive (la méthode existe déjà)",
     r"ui\.[a-z_]+\([^\n]*S\.names\[": "le nom du compte affiché dans une fenêtre",
@@ -326,7 +327,7 @@ for want, what in (
     (r"local hit = A\.cache\[s\]", "main.lua : cache des textes masqués"),
     (r"if not A\.active or type\(s\) ~= \"string\" then return s, false, false end", "main.lua : sortie immédiate du masque quand rien n'est à masquer"),
     (r"if t >= A\.next_pass then\s+A\.next_pass = t \+ COPIES_EVERY", "main.lua : passe sur les copies limitée à COPIES_EVERY"),
-    (r"Game\.chat_slots\(pc, \(not A\.chat_all\) and CHAT_TAIL or nil\)", "main.lua : chat lu par la fin (CHAT_TAIL)"),
+    (r"Game\.chat_slots\(pc, \(not A\.all_due\) and CHAT_TAIL or nil\)", "main.lua : chat lu par la fin (CHAT_TAIL)"),
 ):
     if not re.search(want, main):
         err(what + " manquant")
