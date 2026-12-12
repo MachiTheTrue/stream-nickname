@@ -161,8 +161,11 @@ $T = "C:\FiF Project\Tools\TempestStudio\1.0.0-alpha.10"
 $M = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1"
 $K = "$env:USERPROFILE\.tempest-keys\machi-konno-v2"
 $P = "$M\dist\Paladins-StreamNickname-8.1-0.5.1.tempest"
-& "$T\tempest-cli.exe" mod pack   "$M\src" $P --key "$K.key"
-& "$T\tempest-cli.exe" mod verify $P --game-path "C:\Program Files (x86)\Steam\steamapps\common\Paladins"
+# Outil fourni avec le Launcher : Tempest refuse un paquet fait avec un outil ancien (table [build], format 3).
+$C = "$env:LOCALAPPDATA\Programs\tempest-launcher-electron\resources\binaries\tempest.exe"
+& $C mod pack   "$M\src" $P --key "$K.key"
+& $C mod check $P   # doit dire « Up to date »
+& $C mod verify $P --game-path "C:\Program Files (x86)\Steam\steamapps\common\Paladins"
 ```
 
 ## Règles de la revue Tempest (retour d'un modérateur, 2026-12-07)

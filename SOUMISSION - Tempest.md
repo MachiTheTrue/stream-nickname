@@ -33,7 +33,7 @@ New option (off by default): disguise your friends' and other players' names wit
 
 ## Commande de publication
 ```powershell
-$C = "C:\FiF Project\Tools\TempestStudio\1.0.0-alpha.10\tempest-cli.exe"
+$C = "$env:LOCALAPPDATA\Programs\tempest-launcher-electron\resources\binaries\tempest.exe"   # outil du Launcher, toujours à jour
 $P = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1\dist\Paladins-StreamNickname-8.1-0.5.1.tempest"
 & $C mod publish $P --patch 8.1 --summary "Shows a nickname instead of your account and Steam name, on your own screen only, for streams and screen shares. 8 languages." --tags "ui,streaming,privacy,quality-of-life" --changelog "New option (off by default): disguise your friends' and other players' names with made-up ones. Match IDs also hidden in the match history. The home screen card follows your nickname at once. Cheaper text hook." --repository "https://github.com/MachiTheTrue/stream-nickname"
 ```
