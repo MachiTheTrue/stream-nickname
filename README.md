@@ -9,6 +9,14 @@
 
 - **Current version:** 0.5.1
 
+## What's new in 0.5.1
+- 🎭 **Disguise other players' names** (new option, off by default): your friends, your party and the other players of your match appear under believable made-up names, so viewers cannot look them up.
+- 🔒 **Match IDs hidden in your match history too**, not only on the scoreboard.
+- 🏠 **Home screen:** your player card shows the nickname as soon as you press *Apply*, without changing tabs.
+- ⚡ **Lighter:** less work on each text the game shows.
+
+**To try the disguise:** open the settings (`Ctrl+Shift+N` by default) and tick *Disguise other players' names*.
+
 ## Overview
 Stream Nickname shows a nickname of your choice **instead of your account name and your Steam name, on your own screen only**. It is made for streams (Twitch, Kick…) and Discord screen shares.
 

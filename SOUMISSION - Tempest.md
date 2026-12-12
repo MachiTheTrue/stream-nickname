@@ -31,6 +31,15 @@ ui,streaming,privacy,quality-of-life
 New option (off by default): disguise your friends' and other players' names with made-up ones. Match IDs also hidden in the match history. The home screen card follows your nickname at once. Cheaper text hook.
 ```
 
+## Nouveautés pour les joueurs (à coller sur Tempest si la page permet de modifier le changelog)
+```
+What's new since 0.4.4
+- NEW OPTION: Disguise other players' names (off by default). Your friends, your party and the other players of your match appear under believable made-up names, so viewers cannot look them up. Tick it in the settings (Ctrl+Shift+N by default).
+- Match IDs are now hidden in your match history too, not only on the scoreboard.
+- Home screen: your player card shows the nickname as soon as you press Apply.
+- Lighter: less work on each text the game shows.
+```
+
 ## Commande de publication
 ```powershell
 $C = "$env:LOCALAPPDATA\Programs\tempest-launcher-electron\resources\binaries\tempest.exe"   # outil du Launcher, toujours à jour
