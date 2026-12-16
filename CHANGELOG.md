@@ -14,7 +14,8 @@ Choose the names of your party members (player suggestion).
 - **In a match:** the places read before the match are kept, because the match may not list the party.
 - **Limits:** a name already on screen changes when the game writes it again; a member whose real username is an ordinary word also changes that word; do not give a member the real username of another one.
 - **Cost:** nothing is read or hooked for it while the boxes are empty.
-- **Tests:** 3412 checks. Not checked in game yet.
+- **Checked in game** with a party of two and a match against bots: champion select, name above the character, chat, voice chat, scoreboard and kill feed. Measured cost: 0.04 to 0.16 ms per frame (1% at most). Not checked: the order of the places with three players or more.
+- **Tests:** 3412 checks.
 
 ## 0.5.1 — 2026-12-12
 Match history and friends list.

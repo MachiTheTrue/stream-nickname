@@ -1,4 +1,4 @@
-# Stream Nickname 0.5.1 - textes de soumission Tempest
+# Stream Nickname 0.6.0 - textes de soumission Tempest
 
 Textes prêts à copier-coller (en anglais, langue des modérateurs). Le résumé, les tags et le changelog
 ne sont pas des champs du manifeste : Tempest les prend comme options de `mod publish`. La description
@@ -9,12 +9,12 @@ longue est `src/README.md`, embarquée dans le `.tempest` et affichée par le La
 |---|---|
 | Mod ID | `paladins-streamnickname-81` (ne jamais le changer) |
 | Nom | Stream Nickname |
-| Version | 0.5.1 (0.4.4 acceptée et en ligne) |
+| Version | 0.6.0 (0.4.4 en ligne ; 0.5.1 envoyée le 2026-12-12) |
 | Auteur | Machi Konno (lien : `Discord: machi.konno`) |
 | Dépendance | `tempest-scripting>=1.1.0` |
 | Compatibilité | patch `8.1` (build 8.1.5839.0) |
 | Licence | MIT + clause d'usage (vie privée uniquement, ni triche ni usage illégal) (`src/LICENSE`) |
-| Paquet | `dist\Paladins-StreamNickname-8.1-0.5.1.tempest`, signé `machi-konno-v2` (`80AD2C078946FE3019DB48BCE76DD8DAD1490829`) |
+| Paquet | `dist\Paladins-StreamNickname-8.1-0.6.0.tempest`, signé `machi-konno-v2` (`80AD2C078946FE3019DB48BCE76DD8DAD1490829`) |
 
 ## Résumé (`--summary`, une ligne, 140 caractères au plus)
 ```
@@ -28,12 +28,14 @@ ui,streaming,privacy,quality-of-life
 
 ## Changelog (`--changelog`)
 ```
-New option (off by default): disguise your friends' and other players' names with made-up ones. Match IDs also hidden in the match history. The home screen card follows your nickname at once. Cheaper text hook.
+Name your party: show each party member under a nickname you choose, on your screen only. Settings window in three tabs. Optional disguise for other players and friends. Match IDs also hidden in the match history.
 ```
 
 ## Nouveautés pour les joueurs (à coller sur Tempest si la page permet de modifier le changelog)
 ```
 What's new since 0.4.4
+- NEW: Names for your party. Choose the nickname shown for each member of your party (settings, second tab). It only changes your own screen: each player sets their own.
+- The settings window now has three tabs.
 - NEW OPTION: Disguise other players' names (off by default). Your friends, your party and the other players of your match appear under believable made-up names, so viewers cannot look them up. Tick it in the settings (Ctrl+Shift+N by default).
 - Match IDs are now hidden in your match history too, not only on the scoreboard.
 - Home screen: your player card shows the nickname as soon as you press Apply.
@@ -43,15 +45,17 @@ What's new since 0.4.4
 ## Commande de publication
 ```powershell
 $C = "$env:LOCALAPPDATA\Programs\tempest-launcher-electron\resources\binaries\tempest.exe"   # outil du Launcher, toujours à jour
-$P = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1\dist\Paladins-StreamNickname-8.1-0.5.1.tempest"
-& $C mod publish $P --patch 8.1 --summary "Shows a nickname instead of your account and Steam name, on your own screen only, for streams and screen shares. 8 languages." --tags "ui,streaming,privacy,quality-of-life" --changelog "New option (off by default): disguise your friends' and other players' names with made-up ones. Match IDs also hidden in the match history. The home screen card follows your nickname at once. Cheaper text hook." --repository "https://github.com/MachiTheTrue/stream-nickname"
+$P = "C:\Claude Vault\Projets\Paladins - Stream Nickname\dist\Paladins-StreamNickname-8.1-0.6.0.tempest"
+& $C mod publish $P --patch 8.1 --summary "Shows a nickname instead of your account and Steam name, on your own screen only, for streams and screen shares. 8 languages." --tags "ui,streaming,privacy,quality-of-life" --changelog "Name your party: show each party member under a nickname you choose, on your screen only. Settings window in three tabs. Optional disguise for other players and friends. Match IDs also hidden in the match history." --repository "https://github.com/MachiTheTrue/stream-nickname"
 ```
 
 ## Message aux modérateurs
 ```
-Hi! Submitting Stream Nickname 0.5.1 (paladins-streamnickname-81), by Machi Konno (Discord: machi.konno).
+Hi! Submitting Stream Nickname 0.6.0 (paladins-streamnickname-81), by Machi Konno (Discord: machi.konno).
 
 New since 0.4.4
+- "Names for your party": the user types a name for each place of the party (empty by default). Same display-only path as the option below; nothing is sent to other players, and the members' real usernames are never written to the config, the log or the window. Checked in game with a party of two and a match against bots: 0.04 to 0.16 ms/frame (1% at most).
+- Settings window in three tabs.
 - Option "Disguise other players' names" (off by default): friends and the other players of the match and party are shown under a made-up player name, so viewers cannot look them up. Display only: the game's own data about them is never written, and muting a player still uses the real username.
 - "Hide the match ID" also hides the IDs of the profile's match history.
 - The home screen's player card follows the nickname at once.
