@@ -8,12 +8,13 @@ One `## X.Y.Z — YYYY-MM-DD` section per version, newest first. Versions follow
 Choose the names of your party members (player suggestion).
 
 - **Names for your party:** four boxes in the settings, one per place in the party (without you). The member in that place is shown under the name you typed. Works with or without the other options; a chosen name goes before a made-up one. An empty box keeps the real username.
+- **Settings window in three tabs:** your nickname, your party's names, settings (language, shortcut, status). The window was too long for one page; its height follows the tab.
 - **Local only:** each player chooses names in their own copy of the mod; nothing is sent to the other players.
 - **Privacy:** the settings file holds the chosen names and their places, never the members' real usernames, and the window does not show those either.
 - **In a match:** the places read before the match are kept, because the match may not list the party.
 - **Limits:** a name already on screen changes when the game writes it again; a member whose real username is an ordinary word also changes that word; do not give a member the real username of another one.
 - **Cost:** nothing is read or hooked for it while the boxes are empty.
-- **Tests:** 3392 checks. Not checked in game yet.
+- **Tests:** 3412 checks. Not checked in game yet.
 
 ## 0.5.1 — 2026-12-12
 Match history and friends list.

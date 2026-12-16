@@ -23,6 +23,7 @@ local COLORS = {
 	FrameBg = { 0.14, 0.15, 0.21, 1 }, FrameBgHovered = { 0.20, 0.22, 0.30, 1 }, FrameBgActive = { 0.26, 0.28, 0.38, 1 },
 	Button = { 0.19, 0.21, 0.29, 1 }, ButtonHovered = { 0.30, 0.33, 0.45, 1 }, ButtonActive = { 0.62, 0.46, 0.16, 1 },
 	Header = { 0.19, 0.21, 0.29, 1 }, HeaderHovered = { 0.30, 0.33, 0.45, 1 }, HeaderActive = { 0.62, 0.46, 0.16, 1 },
+	Tab = { 0.13, 0.14, 0.20, 1 }, TabHovered = { 0.30, 0.33, 0.45, 1 }, TabSelected = { 0.62, 0.46, 0.16, 1 },
 	CheckMark = { 1.0, 0.80, 0.35, 1 }, Separator = { 0.26, 0.28, 0.36, 1 },
 	Text = { 0.93, 0.93, 0.95, 1 }, TextDisabled = { 0.62, 0.64, 0.70, 1 },
 }
@@ -212,8 +213,7 @@ local function shortcut(A)
 end
 
 -- The names chosen for the party members: one box per place, two per line, one Apply for all.
-local function party_names(A)
-	heading(L.t("party_h"))
+local function party_tab(A)
 	para_colored(C.DIM, L.t("party_help"))
 	local names, why, changed = {}, nil, false
 	for i = 1, Config.PARTY do
@@ -235,51 +235,65 @@ local function party_names(A)
 	if why then para_colored(C.BAD, L.t("err_" .. why)) end
 end
 
-local function settings(A)
+local function nickname_tab(A)
 	local cfg = A.cfg
+	ui.begin_disabled(cfg.nickname == "")
+	local on, toggled = ui.checkbox(L.t("set_enabled"), cfg.enabled)
+	ui.end_disabled()
+	if toggled then A.set_enabled(on) end
+	if cfg.enabled then para_colored(C.GOOD, L.t("st_on", cfg.nickname)) end
+
+	heading(L.t("nick_label"))
+	local nick, why = nickname_box(A)
+	ui.same_line()
+	ui.begin_disabled(nick == nil or nick == cfg.nickname)
+	if ui.button(L.t("btn_apply")) and nick then A.apply_nickname(nick) end
+	ui.end_disabled()
+	nickname_error(A, why)
+
+	heading(L.t("set_screens_h"))
+	local copies, copies_changed = ui.checkbox(L.t("set_copies"), cfg.game_copies)
+	if copies_changed then A.set_game_copies(copies) end
+	para_colored(C.DIM, L.t("set_copies_help"))
+	local hide_id, hide_id_changed = ui.checkbox(L.t("set_match_id"), cfg.match_id)
+	if hide_id_changed then A.set_match_id(hide_id) end
+	para_colored(C.DIM, L.t("set_match_id_help"))
+	local others, others_changed = ui.checkbox(L.t("set_others"), cfg.others)
+	if others_changed then A.set_others(others) end
+	para_colored(C.DIM, L.t("set_others_help"))
+end
+
+local function options_tab(A)
+	ui.text("%s", L.t("set_language"))
+	ui.same_line()
+	language_picker(A)
+	ui.spacing()
+	shortcut(A)
+	status(A)
+	ui.spacing()
+	if ui.button(L.t("btn_tutorial")) then A.open("onboarding") end
+end
+
+local function settings(A)
 	place()
+	ui.set_next_window_size(WIDTH, 0, ui.Cond.Always)   -- the height follows the tab
 	local open = ui.window(L.t("title_settings") .. "###sn_settings",
 		{ open = true, flags = ui.WindowFlags.NoCollapse }, function()
 			header(A)
 			ui.spacing()
-			ui.begin_disabled(cfg.nickname == "")
-			local on, toggled = ui.checkbox(L.t("set_enabled"), cfg.enabled)
-			ui.end_disabled()
-			if toggled then A.set_enabled(on) end
-			if cfg.enabled then para_colored(C.GOOD, L.t("st_on", cfg.nickname)) end
-
-			heading(L.t("nick_label"))
-			local nick, why = nickname_box(A)
-			ui.same_line()
-			ui.begin_disabled(nick == nil or nick == cfg.nickname)
-			if ui.button(L.t("btn_apply")) and nick then A.apply_nickname(nick) end
-			ui.end_disabled()
-			nickname_error(A, why)
-
-			heading(L.t("set_screens_h"))
-			local copies, copies_changed = ui.checkbox(L.t("set_copies"), cfg.game_copies)
-			if copies_changed then A.set_game_copies(copies) end
-			para_colored(C.DIM, L.t("set_copies_help"))
-			local hide_id, hide_id_changed = ui.checkbox(L.t("set_match_id"), cfg.match_id)
-			if hide_id_changed then A.set_match_id(hide_id) end
-			para_colored(C.DIM, L.t("set_match_id_help"))
-			local others, others_changed = ui.checkbox(L.t("set_others"), cfg.others)
-			if others_changed then A.set_others(others) end
-			para_colored(C.DIM, L.t("set_others_help"))
-
-			party_names(A)
-
-			status(A)
-
-			heading(L.t("set_h"))
-			ui.text("%s", L.t("set_language"))
-			ui.same_line()
-			language_picker(A)
+			ui.tab_bar("sn_tabs", function()
+				-- leaving the last tab cancels a shortcut being typed: it would block the old one
+				ui.tab_item(L.t("nick_label") .. "###sn_tab_nickname", function()
+					A.typing_key = false
+					nickname_tab(A)
+				end)
+				ui.tab_item(L.t("party_h") .. "###sn_tab_party", function()
+					A.typing_key = false
+					party_tab(A)
+				end)
+				ui.tab_item(L.t("set_h") .. "###sn_tab_options", function() options_tab(A) end)
+			end)
 			ui.spacing()
-			shortcut(A)
-			ui.spacing()
-			if ui.button(L.t("btn_tutorial")) then A.open("onboarding") end
-			ui.same_line()
 			if ui.button(L.t("btn_close")) then A.close() end
 			footer(A)
 		end)

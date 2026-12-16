@@ -480,6 +480,12 @@ ui = {
 		end
 		return v, false
 	end,
+	tab_bar = function(_, fn) fn() end,
+	-- every tab's body runs, unless MOCK.tab names the selected one (as in the game)
+	tab_item = function(l, fn)
+		show(label(l))
+		if not MOCK.tab or l:find("###sn_tab_" .. MOCK.tab, 1, true) then fn() end
+	end,
 	input_text_with_hint = function(id, _, value)
 		if MOCK.type_in and MOCK.type_in[id] then
 			local t = MOCK.type_in[id]
@@ -1345,6 +1351,7 @@ do
 end
 
 section("main: shortcut")
+MOCK.tab = "options"
 KEYS["Ctrl+Shift+N"]()
 draw()
 MOCK.click["Change"] = true
@@ -1386,7 +1393,7 @@ MOCK.close.sn_settings = true
 draw()
 eq(KEYS["Ctrl+Alt+F7"](), true, "the new shortcut opens the window")
 draw()
-check(shown("Mask my name on screen"), "window opened by the new shortcut")
+check(shown("Shortcut to open this window:"), "window opened by the new shortcut")
 MOCK.click["Default"] = true
 draw()
 draw()
@@ -1411,6 +1418,7 @@ do
 	eq(Keys.check("Ctrl+Shift+F12"), "reserved", "the probe's shortcut reserved")
 end
 
+MOCK.tab = nil
 section("main: hot reload")
 local old_native = native_hook("SET_TEXT")
 HOOKS, KEYS, CMDS = {}, {}, {}   -- Tempest drops the old event hooks, keys and command
@@ -1683,6 +1691,22 @@ do
 	draw()
 	check(shown("Names for your party"), "the section is in the settings window")
 	check(not shown("Buddy"), "the window never shows the real name")
+	MOCK.tab = "nickname"
+	draw()
+	check(shown("Mask my name on screen") and not shown("just for fun") and not shown("Language"), "first tab alone")
+	MOCK.tab = "options"
+	draw()
+	check(shown("Language") and shown("Status") and not shown("just for fun"), "last tab: language, shortcut, status")
+	MOCK.click["Change"] = true
+	draw()
+	check(shown("Press the new shortcut"), "typing a new shortcut")
+	MOCK.tab = "party"
+	draw()
+	check(shown("just for fun") and shown("Close") and not shown("Mask my name"), "the party has its own tab")
+	MOCK.tab = nil
+	eq(KEYS["Ctrl+Shift+N"](), true, "changing tab cancels the shortcut being typed: the old one works")
+	KEYS["Ctrl+Shift+N"]()
+	draw()
 	MOCK.type_in = { ["##sn_party_1"] = "a<b" }
 	draw()
 	check(shown("Letters, digits"), "an invalid name is explained")

@@ -11,6 +11,7 @@
 
 ## What's new in 0.6.0
 - 😄 **Names for your party:** give each friend in your party any name you like, just for fun. Only you see it; your friends choose theirs in their own copy of the mod.
+- 🗂️ **Settings in three tabs:** your nickname, your party, settings.
 
 ## What's new in 0.5.1
 - 🎭 **Disguise other players' names** (new option, off by default): your friends, your party and the other players of your match appear under believable made-up names, so viewers cannot look them up.
@@ -44,7 +45,7 @@ Other players' names stay as they are, unless you turn on *Disguise other player
   - **Also mask menus, chat and the loading screen** (on by default): rewrites the local copies of your name that these screens use and turns on the native text hooks. Turned off, those screens keep your real username; the scoreboard and kill feed stay masked.
   - **Hide the match ID** (on by default): the scoreboard and the match history show asterisks instead of the match ID (see below).
   - **Disguise other players' names** (off by default): your friends and everyone else in your match and party get a made-up player name, the same one until you close the game, so viewers cannot look them up. Only the text on your screen changes. Turn it off before you report or add someone. A name already on screen changes when the game writes it again.
-  - **Names for your party:** one box per party member, in the party's order (without you). Type a name and press *Apply*; empty keeps the real username. Only you see these names. Do not give a member the real username of another one.
+  - **Names for your party** (second tab): one box per party member, in the party's order (without you). Type a name and press *Apply*; empty keeps the real username. Only you see these names. Do not give a member the real username of another one.
   - **Status:** shows whether your names were found (never the names themselves) and how many text hooks are active.
   - **Settings:** language (Auto, English, Français, Deutsch, Italiano, Русский, 简体中文, 日本語, 한국어), shortcut, quick start.
 
