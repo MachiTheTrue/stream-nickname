@@ -128,7 +128,7 @@ local function world()
 	w.chat_mine = Obj { m_sSender = REAL, m_sMessage = "gg" }
 	w.chat_other = Obj { m_sSender = "Buddy", m_sMessage = "nice one " .. REAL .. ", " .. REAL .. "Fan" }
 	local dm = Obj {
-		m_Social = Obj { m_Party = Arr { w.self_ui, w.friend }, m_AllFriends = Arr { w.pal },
+		m_Social = Obj { m_Party = Arr { w.self_ui, Obj { bIsSelf = false, m_sName = "" }, w.friend }, m_AllFriends = Arr { w.pal },
 			m_PortalFriends = Arr { w.steam_pal }, m_CrossPlatformFriends = Arr {}, m_Blocks = Arr {} },
 		m_Match = Obj { MatchMembers = Arr { w.mm_self, w.mm_fan, w.mm_bot } },
 		m_Chat = Obj { m_AllChatData = Arr { { ChatData = Arr { w.chat_mine, w.chat_other } } } },

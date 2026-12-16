@@ -200,7 +200,7 @@ function G.party(pc)
 	local party = field(field(ui_data(pc), "m_Social"), "m_Party")
 	if party then
 		for _, p in party:items() do
-			if p and not p.bIsSelf then out[#out + 1] = p.m_sName end
+			if p and not p.bIsSelf and p.m_sName ~= "" then out[#out + 1] = p.m_sName end
 		end
 	end
 	return out
