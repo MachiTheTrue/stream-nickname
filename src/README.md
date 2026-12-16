@@ -6,6 +6,16 @@ Shows a nickname of your choice instead of your account name and your Steam name
 screen only. Useful for streams (Twitch, Kick...) and Discord screen shares. It can be turned on or
 off at any time (`Ctrl+Shift+N` by default).
 
+## What's new in 0.6.0
+- **Names for your party:** give each member of your party the name you like (settings, second tab). Only you
+  see it; your friends choose theirs in their own copy of the mod.
+- **Settings in three tabs:** your nickname, your party, settings.
+
+Since 0.4.4 (in 0.5.1):
+- **Disguise other players' names** (off by default): friends, party and other players under made-up names.
+- **Match IDs** also hidden in your match history.
+- **Home screen:** your player card follows the nickname as soon as you press *Apply*.
+
 ## What it changes
 Your name in the main menu and lobby, your party, champion select, the 5v5 loading screen, the
 scoreboard (Tab), team bars, chat and kill feed. Other players' names stay as they are

@@ -28,7 +28,7 @@ ui,streaming,privacy,quality-of-life
 
 ## Changelog (`--changelog`)
 ```
-Name your party: show each party member under a nickname you choose, on your screen only. Settings window in three tabs. Optional disguise for other players and friends. Match IDs also hidden in the match history.
+Name your party: show each party member under a nickname you choose, on your screen only. Settings window in three tabs. New option (off by default): disguise friends' and other players' names. Match IDs also hidden in the match history. The home screen card follows your nickname at once. Lighter text hook.
 ```
 
 ## Nouveautés pour les joueurs (à coller sur Tempest si la page permet de modifier le changelog)
@@ -46,7 +46,7 @@ What's new since 0.4.4
 ```powershell
 $C = "$env:LOCALAPPDATA\Programs\tempest-launcher-electron\resources\binaries\tempest.exe"   # outil du Launcher, toujours à jour
 $P = "C:\Claude Vault\Projets\Paladins - Stream Nickname\dist\Paladins-StreamNickname-8.1-0.6.0.tempest"
-& $C mod publish $P --patch 8.1 --summary "Shows a nickname instead of your account and Steam name, on your own screen only, for streams and screen shares. 8 languages." --tags "ui,streaming,privacy,quality-of-life" --changelog "Name your party: show each party member under a nickname you choose, on your screen only. Settings window in three tabs. Optional disguise for other players and friends. Match IDs also hidden in the match history." --repository "https://github.com/MachiTheTrue/stream-nickname"
+& $C mod publish $P --patch 8.1 --summary "Shows a nickname instead of your account and Steam name, on your own screen only, for streams and screen shares. 8 languages." --tags "ui,streaming,privacy,quality-of-life" --changelog "Name your party: show each party member under a nickname you choose, on your screen only. Settings window in three tabs. New option (off by default): disguise friends' and other players' names. Match IDs also hidden in the match history. The home screen card follows your nickname at once. Lighter text hook." --repository "https://github.com/MachiTheTrue/stream-nickname"
 ```
 
 ## Message aux modérateurs
