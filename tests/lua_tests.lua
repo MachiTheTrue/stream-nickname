@@ -454,6 +454,10 @@ ui = {
 	begin_disabled = function(d) MOCK.disabled = MOCK.disabled + 1 MOCK.dis_stack = MOCK.dis_stack or {} table.insert(MOCK.dis_stack, d ~= false) end,
 	end_disabled = function() MOCK.disabled = MOCK.disabled - 1 table.remove(MOCK.dis_stack) end,
 	button = function(l)
+		if MOCK.click[l] and l:find("##", 1, true) then   -- one of several buttons with the same text
+			MOCK.click[l] = nil
+			return not MOCK.dis_stack[#MOCK.dis_stack]
+		end
 		l = label(l)
 		show(l)
 		local off = false
@@ -476,7 +480,12 @@ ui = {
 		end
 		return v, false
 	end,
-	input_text_with_hint = function(_, _, value)
+	input_text_with_hint = function(id, _, value)
+		if MOCK.type_in and MOCK.type_in[id] then
+			local t = MOCK.type_in[id]
+			MOCK.type_in[id] = nil
+			return t, true
+		end
 		if MOCK.type_text then
 			local t = MOCK.type_text
 			MOCK.type_text = nil
@@ -1648,6 +1657,90 @@ do
 		check(not l:find("Zed_Real", 1, true) and not l:find(foe, 1, true), "no other player's name in the log")
 	end
 	for _, v in pairs(CONFIG_FILE) do check(v ~= "Zed_Real" and v ~= foe, "nor in the settings file") end
+	CONFIG_FILE, PC = saved_cfg, saved_pc
+end
+
+section("main: names chosen for the party")
+do
+	local saved_cfg, saved_pc = CONFIG_FILE, PC
+	local SN = shared.streamnick
+	SN.others, SN.aliases, SN.party = {}, {}, {}
+	CONFIG_FILE = { enabled = false, nickname = "", onboarded = true, match_id = false, party_2 = 12, party_3 = "a<b" }
+	HOOKS, KEYS, CMDS = {}, {}, {}
+	local m = world()
+	PC = m.pc
+	dofile("src/scripts/main.lua")
+	local function native(text)
+		local f = fstr(text)
+		native_hook("SET_TEXT").fn(function() return 0 end, 0x9000, f)
+		return WSTR[MEM[f]]
+	end
+	draw()
+	eq(native_count() + hook_count(), 0, "no name chosen: nothing hooked")
+	eq(#SN.party, 0, "no name chosen: the party is not read")
+
+	KEYS["Ctrl+Shift+N"]()
+	draw()
+	check(shown("Names for your party"), "the section is in the settings window")
+	check(not shown("Buddy"), "the window never shows the real name")
+	MOCK.type_in = { ["##sn_party_1"] = "a<b" }
+	draw()
+	check(shown("Letters, digits"), "an invalid name is explained")
+	MOCK.click["Apply##sn_party"] = true
+	draw()
+	eq(CONFIG_FILE.party_1 or "", "", "and not saved")
+	MOCK.type_in = { ["##sn_party_1"] = " Tupper " }
+	draw()
+	MOCK.click["Apply##sn_party"] = true
+	draw()
+	eq(CONFIG_FILE.party_1, "Tupper", "saved, trimmed")
+	eq(CONFIG_FILE.party_2, "", "an unusable saved name is dropped")
+	eq(CONFIG_FILE.party_3, "", "an invalid saved name too")
+	eq(native("Buddy"), "Tupper", "the first other member, without any masking on")
+	eq(native("Buddy joined the party"), "Tupper joined the party", "inside a text")
+	eq(native("Buddyx"), "Buddyx", "whole words only")
+	eq(native("PalOne"), "PalOne", "everyone else keeps their name")
+	eq(m.friend.m_sName, "Buddy", "the game's own data is not written")
+	m.friend.m_sName = "Newcomer"
+	eq(native("Newcomer"), "Tupper", "someone new in that place: renamed before the next pass")
+	m.friend.m_sName = "Buddy"
+	draw()
+
+	-- with the made-up names on: the chosen name wins
+	MOCK.toggle["Disguise other players' names"] = true
+	draw()
+	draw()
+	eq(native("Buddy"), "Tupper", "the chosen name goes before the made-up one")
+	check(native("PalOne") ~= "PalOne", "the others still get a made-up name")
+	MOCK.toggle["Disguise other players' names"] = true
+	draw()
+
+	-- in a match, where the game may not list the party
+	m.friend.bIsSelf = true
+	m.pc.Pawn = Obj {}
+	draw()
+	draw()
+	eq(native("Buddy"), "Tupper", "kept in the match")
+	eq(SN.native.min_units, 5, "the guard is the party name: short cells are still skipped")
+	local mute = { sPlayerName = "Tupper" }
+	hook_for("TgClient.UIGameMoviePlayer.usc_toggle_player_mute").fn(nil, mute)
+	eq(mute.sPlayerName, "Buddy", "muting a renamed member reaches the real one")
+
+	-- a hot reload keeps it; an empty box removes it
+	HOOKS, KEYS, CMDS = {}, {}, {}
+	dofile("src/scripts/main.lua")
+	draw()
+	eq(native("Buddy"), "Tupper", "after a hot reload")
+	KEYS["Ctrl+Shift+N"]()
+	draw()
+	MOCK.type_in = { ["##sn_party_1"] = "" }
+	draw()
+	MOCK.click["Apply##sn_party"] = true
+	draw()
+	eq(CONFIG_FILE.party_1, "", "removed")
+	eq(native_count() + hook_count(), 0, "nothing hooked any more")
+	for _, l in ipairs(LOG) do check(not l:find("Buddy", 1, true), "no member's name in the log") end
+	for _, v in pairs(CONFIG_FILE) do check(v ~= "Buddy", "nor in the settings file") end
 	CONFIG_FILE, PC = saved_cfg, saved_pc
 end
 

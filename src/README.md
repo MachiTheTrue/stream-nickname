@@ -49,6 +49,11 @@ them up. Only text on its way to the screen is edited; the game's data about oth
 changed. Their names are kept in memory only, never written to the log or the settings. Turn it off
 before you report or add someone. Other players' profiles are not covered.
 
+## Names for your party
+In the settings, type the name you want for each member of your party (the numbers follow the party's order,
+without you) and press Apply. Just for fun: only you see these names, and your friends choose theirs in their
+own copy of the mod. An empty box keeps the real username. The real usernames are never written to the settings.
+
 ## Keys, commands, languages
 - `Ctrl+Shift+N`: settings (on / off, nickname, status, and a Settings section for the language, the
   shortcut and the quick start). The shortcut can be changed there: Ctrl or Alt + a letter, a digit
@@ -60,8 +65,8 @@ before you report or add someone. Other players' profiles are not covered.
 
 ## Privacy
 Your account name and your Steam name are kept in memory for the session only: never written to the
-settings file, the log or the mod's windows. The settings file holds your nickname, the language, the
-shortcut and five switches.
+settings file, the log or the mod's windows. The settings file holds your nickname, the names you
+chose for your party, the language, the shortcut and five switches.
 
 ## Acceptable use
 Made only to protect your privacy and anonymity (for example on stream). Do not use it to cheat,

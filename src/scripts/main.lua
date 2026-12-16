@@ -18,7 +18,7 @@
 -- The account name and the platform (Steam) name are kept in memory for the session, never written
 -- to a file, the log or the mod's windows; the other players' names too.
 
-local VERSION = "0.5.1"
+local VERSION = "0.6.0"
 local AUTHOR, DISCORD = "Machi Konno", "machi.konno"
 local COMMAND = "streamnick"
 local PLATFORM_EVERY = 10   -- seconds between two asks of the platform (Steam) name
@@ -58,6 +58,8 @@ S.id_spots = S.id_spots or {}   -- the GFx objects showing a match ID in this wo
 S.others = S.others or {}   -- the other players { name, tag, alias } (memory only, see Game.learn_others)
 S.aliases = S.aliases or {} -- their made-up names by real name: the same one all session (memory only)
 S.alias_used = S.alias_used or {}
+S.party = S.party or {}     -- the other party members' real names, in the party's order (memory only)
+S.renames = {}              -- the names chosen for them in the settings, by real name (memory only)
 -- What the text hooks and the frame cost, counted for this run (tests; the Tempest profiler times it).
 S.perf = { masks = 0, cache_hits = 0, copy_passes = 0, chat_passes = 0, chat_lines = 0, id_checks = 0 }
 if S.captured then
@@ -74,12 +76,25 @@ local A = { cfg = cfg, S = S, view = nil, draft = cfg.nickname, shown = 0, hooks
 local id_language = L.game_code()
 local id_label = MatchId.setup(lang.find, { id_language, "INT" })
 
+-- A name is chosen for a party member.
+local function renaming()
+	for i = 1, Config.PARTY do
+		if cfg["party_" .. i] ~= "" then return true end
+	end
+	return false
+end
+
+-- Other players' names are replaced: by made-up ones (option) or by the ones chosen for the party.
+local function other_names()
+	return cfg.others or renaming()
+end
+
 local function save()
 	for k, v in pairs(Config.save(cfg)) do cfg[k] = v end
 end
 
--- Every text the hooks see: the account name(s) -> the nickname, the other players' names -> their
--- made-up ones (option), then the match ID -> asterisks.
+-- Every text the hooks see: the account name(s) -> the nickname, the other players' names -> the ones
+-- chosen for the party or their made-up ones (option), then the match ID -> asterisks.
 -- The UI sets the same texts again and again (a scoreboard row, a menu label every frame), so each
 -- result is remembered: a text seen before costs one table lookup. The cache is emptied whenever the
 -- result could change (names, nickname, option, a new match ID) and when it grows past CACHE_MAX.
@@ -107,7 +122,7 @@ local function forget()
 	A.cache, A.cache_id, A.cached = {}, {}, 0
 end
 
-local learn_others
+local learn_party, learn_others
 
 local function mask(s)
 	if not A.active or type(s) ~= "string" then return s, false, false end
@@ -119,7 +134,11 @@ local function mask(s)
 	end
 	S.perf.masks = S.perf.masks + 1
 	-- Champion select writes a player's name once, as soon as it arrives: before the next pass.
-	if cfg.others and not S.in_match then learn_others(tempest.local_player()) end
+	if not S.in_match and other_names() then
+		local pc = tempest.local_player()
+		learn_party(pc)
+		if cfg.others then learn_others(pc) end
+	end
 	local ids = #S.match_ids
 	local out, changed, id = compute(s)
 	if #S.match_ids ~= ids or A.cached >= CACHE_MAX then forget() end   -- a new ID changes other results
@@ -182,8 +201,9 @@ end
 -- length; a match ID needs its label and at least MIN_DIGITS digits ("Match ID: 123456" = 15). With
 -- Tab open the scoreboard sets its short cells (kills, damage...) every frame: they are skipped.
 local function min_units()
-	if cfg.others and not S.in_match then return Text.MIN_REAL end   -- names not met yet (mask)
+	if other_names() and not S.in_match then return Text.MIN_REAL end   -- names not met yet (mask)
 	local min = math.huge
+	for name in pairs(S.renames) do min = math.min(min, Native.units(name)) end
 	if cfg.others then
 		for _, o in ipairs(S.others) do min = math.min(min, Native.units(o.name)) end
 	end
@@ -197,14 +217,34 @@ local function min_units()
 	return min
 end
 
--- The masks of the other players' names, after a change in S.others or of the option.
+-- The masks of the other players' names, after a change in S.party, in S.others or in the settings. A
+-- name chosen for a party member goes before a made-up one.
 local function retune_others()
-	A.others = {}
-	if cfg.others then
-		for _, o in ipairs(S.others) do A.others[#A.others + 1] = Text.context({ o.name }, o.alias, o.tag) end
+	A.others, S.renames = {}, {}
+	for i, name in ipairs(S.party) do
+		local chosen = cfg["party_" .. i] or ""
+		if chosen ~= "" then
+			S.renames[name] = chosen
+		end
 	end
+	if cfg.others then
+		for _, o in ipairs(S.others) do
+			A.others[#A.others + 1] = Text.context({ o.name }, S.renames[o.name] or o.alias, o.tag)
+		end
+	end
+	for name, chosen in pairs(S.renames) do A.others[#A.others + 1] = Text.context({ name }, chosen) end
 	forget()
 	Native.tune(S.native, min_units())
+end
+
+-- The party members' places. An empty party keeps the last ones: the match may not list them.
+function learn_party(pc)
+	if not pc or not renaming() then return end
+	local party = Game.party(pc)
+	if #party > 0 and table.concat(party, "\n") ~= table.concat(S.party, "\n") then
+		S.party = party
+		retune_others()
+	end
 end
 
 function learn_others(pc)
@@ -221,7 +261,7 @@ local sync_hooks
 
 local function retune()
 	retune_others()
-	A.active = A.m ~= nil or cfg.match_id or cfg.others
+	A.active = A.m ~= nil or cfg.match_id or other_names()
 	A.ids_due = true    -- the next pass hides (or shows) the match ID again where it is on screen
 	A.next_pass = 0
 	sync_hooks()
@@ -265,7 +305,7 @@ native_off()   -- a hot reload: the previous run's native hooks are removed befo
 --   match ID: the GFx text event hooks and the native SetText (the C++ scoreboard sets "Match ID: %d"
 --     on its text field through UGFxObject::SetText).
 function sync_hooks()
-	local names, ids = cfg.enabled or cfg.others, cfg.match_id
+	local names, ids = cfg.enabled or other_names(), cfg.match_id
 	if A.hooks and (not (names or ids) or A.hooks.names ~= names) then
 		Hooks.disable(A.hooks)
 		A.hooks = nil
@@ -276,7 +316,7 @@ function sync_hooks()
 		for _, f in ipairs(A.hooks.failed) do log("hook not available: %s (%s)", f.spec, f.why) end
 		log("hooks: %d of %d active", #A.hooks.ids, A.hooks.total)
 	end
-	local copies = cfg.others or (names and cfg.game_copies)
+	local copies = other_names() or (names and cfg.game_copies)
 	if not (copies or ids) then
 		native_off()
 		return
@@ -298,6 +338,8 @@ function A.open(view)
 	A.game_language = L.resolve("auto")
 	L.set(L.resolve(cfg.language))
 	A.draft = cfg.nickname
+	A.party_draft = {}
+	for i = 1, Config.PARTY do A.party_draft[i] = cfg["party_" .. i] end
 	A.view = view
 end
 
@@ -357,6 +399,14 @@ function A.set_others(on)
 	cfg.others = on
 	A.friends_next = 0
 	save()
+	retune()
+end
+
+-- The names chosen for the party members, by place ("" = none), already checked by the window.
+function A.set_party(names)
+	for i = 1, Config.PARTY do cfg["party_" .. i] = names[i] end
+	save()
+	learn_party(tempest.local_player())
 	retune()
 end
 
@@ -462,6 +512,7 @@ local function pass(t)
 			log("match started: loading screen hook removed")
 		end
 		if cfg.enabled then copies_pass(pc, t) end
+		if not S.in_match then learn_party(pc) end
 		if cfg.others then
 			learn_others(pc)
 			learn_friends(pc, t)
@@ -478,7 +529,7 @@ local function frame()
 		for _, fn in ipairs(queued) do fn() end
 	end
 
-	if cfg.enabled or cfg.match_id or cfg.others or A.ids_due then
+	if cfg.enabled or cfg.match_id or other_names() or A.ids_due then
 		local t = os.clock()
 		if t >= A.next_pass then
 			A.next_pass = t + COPIES_EVERY

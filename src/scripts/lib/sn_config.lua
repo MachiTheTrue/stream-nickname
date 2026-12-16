@@ -1,7 +1,8 @@
 -- Stream Nickname: settings (tempest.config / tempest.save_config).
 --
--- The file holds the nickname, five switches, the language and the shortcut, nothing else: the account
--- name and the match IDs are never written to disk (learnt from the game each session, memory only).
+-- The file holds the nickname, the names chosen for the party, five switches, the language and the
+-- shortcut, nothing else: no real name and no match ID is ever written to disk (learnt from the game
+-- each session, memory only).
 
 local Text = require("lib.sn_text")
 local Keys = require("lib.sn_keys")
@@ -10,6 +11,8 @@ local C = {}
 
 C.LANGUAGES = { "auto", "en", "fr", "de", "it", "ru", "zh", "ja", "ko" }
 
+C.PARTY = 4   -- party members besides the player
+
 C.DEFAULTS = {
 	enabled = false,     -- masking on
 	nickname = "",       -- what the screen shows instead of the account name
@@ -17,6 +20,10 @@ C.DEFAULTS = {
 	game_copies = true,  -- also rewrite the game's own copies of the name (menus, party, loading screen)
 	match_id = true,     -- hide the match ID (scoreboard) while masking is on (lib/sn_matchid.lua)
 	others = false,      -- made-up names for the other players of the match and party (lib/sn_alias.lua)
+	party_1 = "",        -- the names chosen for the party members, by place in the party ("" = none)
+	party_2 = "",
+	party_3 = "",
+	party_4 = "",
 	language = "auto",   -- the mod's windows: auto (the game's language) or one of C.LANGUAGES
 	hotkey = Keys.DEFAULT,   -- the shortcut that opens the settings window (lib/sn_keys.lua)
 }
@@ -35,7 +42,7 @@ function C.sanitize(raw)
 	for _, l in ipairs(C.LANGUAGES) do
 		if raw.language == l then lang = l end
 	end
-	return {
+	local clean = {
 		enabled = bool(raw.enabled, C.DEFAULTS.enabled) and nick ~= nil,
 		nickname = nick or "",
 		onboarded = bool(raw.onboarded, C.DEFAULTS.onboarded),
@@ -45,6 +52,11 @@ function C.sanitize(raw)
 		language = lang,
 		hotkey = Keys.check(raw.hotkey) == nil and raw.hotkey or Keys.DEFAULT,
 	}
+	for i = 1, C.PARTY do
+		local name = raw["party_" .. i]
+		clean["party_" .. i] = type(name) == "string" and Text.validate(name) or ""
+	end
+	return clean
 end
 
 function C.read()

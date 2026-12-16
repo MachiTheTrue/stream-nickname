@@ -211,6 +211,30 @@ local function shortcut(A)
 	if A.key_msg then para_colored(A.key_ok and C.GOOD or C.BAD, A.key_msg) end
 end
 
+-- The names chosen for the party members: one box per place, two per line, one Apply for all.
+local function party_names(A)
+	heading(L.t("party_h"))
+	para_colored(C.DIM, L.t("party_help"))
+	local names, why, changed = {}, nil, false
+	for i = 1, Config.PARTY do
+		if i % 2 == 0 then ui.same_line() end
+		ui.text("%s", tostring(i))
+		ui.same_line()
+		ui.set_next_item_width(220)
+		local v, typed = ui.input_text_with_hint("##sn_party_" .. i, L.t("party_hint", i), A.party_draft[i], 80)
+		if typed then A.party_draft[i] = v end
+		local name, err = Text.validate(A.party_draft[i])
+		if err and err ~= "empty" then why = err end
+		names[i] = name or ""
+		if names[i] ~= A.cfg["party_" .. i] then changed = true end
+	end
+	local ready = changed and not why
+	ui.begin_disabled(not ready)
+	if ui.button(L.t("btn_apply") .. "##sn_party") and ready then A.set_party(names) end
+	ui.end_disabled()
+	if why then para_colored(C.BAD, L.t("err_" .. why)) end
+end
+
 local function settings(A)
 	local cfg = A.cfg
 	place()
@@ -242,6 +266,8 @@ local function settings(A)
 			local others, others_changed = ui.checkbox(L.t("set_others"), cfg.others)
 			if others_changed then A.set_others(others) end
 			para_colored(C.DIM, L.t("set_others_help"))
+
+			party_names(A)
 
 			status(A)
 

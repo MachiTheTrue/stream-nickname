@@ -194,6 +194,18 @@ local function past_match(pc)
 	end
 end
 
+-- The real names of the other party members, in the party's order.
+function G.party(pc)
+	local out = {}
+	local party = field(field(ui_data(pc), "m_Social"), "m_Party")
+	if party then
+		for _, p in party:items() do
+			if p and not p.bIsSelf then out[#out + 1] = p.m_sName end
+		end
+	end
+	return out
+end
+
 -- The other people of the party, of the match and of an opened past match, as { name, tag } (bots left out). Read only: their
 -- names are never written into the game's data, which the game uses to invite, mute or report them.
 function G.others(pc)
@@ -202,14 +214,8 @@ function G.others(pc)
 		-- (a private account's name is empty or only asterisks)
 		if type(name) == "string" and #name >= Text.MIN_REAL and name:find("[%w\128-\255]") then out[#out + 1] = { name = name, tag = tag } end
 	end
-	local dm = ui_data(pc)
-	local party = field(field(dm, "m_Social"), "m_Party")
-	if party then
-		for _, p in party:items() do
-			if p and not p.bIsSelf then add(p.m_sName) end
-		end
-	end
-	local members = field(field(dm, "m_Match"), "MatchMembers")
+	for _, name in ipairs(G.party(pc)) do add(name) end
+	local members = field(field(ui_data(pc), "m_Match"), "MatchMembers")
 	if members then
 		for _, mm in members:items() do
 			local pd = mm and mm.pPlayerData
@@ -293,10 +299,12 @@ function G.learn_others(list, S, nick)
 	return changed
 end
 
--- The real name behind a made-up one, or the text itself.
+-- The real name behind a chosen or made-up one, or the text itself.
 function G.real_name(name, S)
-	for real, alias in pairs(S.aliases) do
-		if Text.same(alias, name) then return real end
+	for _, names in ipairs({ S.renames, S.aliases }) do
+		for real, shown in pairs(names) do
+			if Text.same(shown, name) then return real end
+		end
 	end
 	return name
 end

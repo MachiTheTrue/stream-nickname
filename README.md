@@ -7,7 +7,10 @@
 
 > 🇫🇷 **En français :** le mod est traduit en jeu (8 langues, dont le français). Les notes techniques, l'audit des écrans et les limites sont en français dans [DEVELOPPEMENT.md](DEVELOPPEMENT.md).
 
-- **Current version:** 0.5.1
+- **Current version:** 0.6.0
+
+## What's new in 0.6.0
+- 😄 **Names for your party:** give each friend in your party any name you like, just for fun. Only you see it; your friends choose theirs in their own copy of the mod.
 
 ## What's new in 0.5.1
 - 🎭 **Disguise other players' names** (new option, off by default): your friends, your party and the other players of your match appear under believable made-up names, so viewers cannot look them up.
@@ -30,7 +33,7 @@ It rewrites your name in:
 
 > ⚠️ **Local only.** The mod changes what *your* PC shows, nothing else. Other players in your match or party, your in-game friends, the game's servers, replays, match history and other people's streams still show your account's real username. No gameplay advantage, nothing sent over the network. Turn it on before you go live: a screen the game refreshes on its own can show your real username for a moment.
 
-Other players' names stay as they are, unless you turn on *Disguise other players' names*.
+Other players' names stay as they are, unless you turn on *Disguise other players' names* or choose names for your party.
 
 ## Quick use
 - **First launch:** a short quick start explains what the mod does and does not do, and asks for your nickname (20 characters at most; letters, digits, spaces and `- _ .`). *Start masking* turns it on.
@@ -41,6 +44,7 @@ Other players' names stay as they are, unless you turn on *Disguise other player
   - **Also mask menus, chat and the loading screen** (on by default): rewrites the local copies of your name that these screens use and turns on the native text hooks. Turned off, those screens keep your real username; the scoreboard and kill feed stay masked.
   - **Hide the match ID** (on by default): the scoreboard and the match history show asterisks instead of the match ID (see below).
   - **Disguise other players' names** (off by default): your friends and everyone else in your match and party get a made-up player name, the same one until you close the game, so viewers cannot look them up. Only the text on your screen changes. Turn it off before you report or add someone. A name already on screen changes when the game writes it again.
+  - **Names for your party:** one box per party member, in the party's order (without you). Type a name and press *Apply*; empty keeps the real username. Only you see these names. Do not give a member the real username of another one.
   - **Status:** shows whether your names were found (never the names themselves) and how many text hooks are active.
   - **Settings:** language (Auto, English, Français, Deutsch, Italiano, Русский, 简体中文, 日本語, 한국어), shortcut, quick start.
 
@@ -100,7 +104,7 @@ You can check the cost in game with Tempest's profiler (`tempest_perf`, or `Ctrl
 
 ## Privacy
 - Your account name and your Steam (platform) name are learnt from the game each session and kept **in memory only**: they are never written to the settings file, the Tempest log or the mod's windows (the status only says *found*).
-- The settings file holds your nickname, the language, the shortcut and four switches. Match IDs are never written anywhere.
+- The settings file holds your nickname, the names you chose for your party (never the real ones), the language, the shortcut and five switches. Match IDs are never written anywhere.
 - Win64 client: text the game's C++ code pushes to the screen (main menu, party, champion select, chat, the 5v5 loading card) is masked through three native hooks (Tempest's `memory` API, found by byte signature for build 8.1.5839.0). The "Also mask menus, chat and the loading screen" setting turns them off too. On the Win32 client, or after a game update that moves them, those screens keep your real username and the rest of the mod still works.
 - Nothing is sent anywhere and no game file is changed.
 

@@ -6,7 +6,7 @@ Notes techniques : audit des écrans, architecture, limites, tests et validation
 |---|---|
 | Nom affiché | **Stream Nickname** (commande `streamnick`, préfixe de log `[streamnick]`) |
 | id | `paladins-streamnickname-81` |
-| Version | 0.5.1 (voir [CHANGELOG.md](CHANGELOG.md)) |
+| Version | 0.6.0 (voir [CHANGELOG.md](CHANGELOG.md)) |
 | Auteur | Machi Konno (Discord : machi.konno) |
 | Type | Mod Lua, dépend de `tempest-scripting>=1.1.0` |
 | Portée | **une seule fonction** : le nom du compte du joueur local remplacé par un pseudo sur l'écran de ce PC |
@@ -62,6 +62,8 @@ Ce qui reste, par couche :
 **0.5.0 : pseudos inventés pour les autres joueurs (option `others`, coupée par défaut).** `G.others` lit les noms (groupe, `MatchMembers` avec `pPlayerData`, `WorldInfo.GRI.PRIArray` sans `bBot`), `lib/sn_alias.lua` invente un pseudo par joueur (stable jusqu'à la fermeture, 24 joueurs gardés au plus). **Seul le texte affiché change, jamais `m_sName` ni `PlayerName` des autres** : le jeu s'en sert pour inviter, mettre en sourdine ou signaler, et un pseudo inventé pourrait viser un vrai inconnu ; `usc_toggle_player_mute` reçoit donc le vrai nom. Sélection des champions : le C++ écrit un nom une seule fois, dès son arrivée ; la liste est donc relue dans `mask` au moment d'un texte nouveau, avant la partie seulement. En partie, seul le `SetText` natif reste, avec la longueur du plus court nom comme garde (coût attendu `Tab` ouvert proche de la 0.4.3, 0,26 ms/image : **à mesurer**). **Non vérifié en jeu.**
 
 **0.5.1 : historique et amis.** Historique (`UIComponent_ProfileInfosHistoryRow.m_mcMatch`) : l'ID est seul dans sa case, `MatchId.alone` masque un texte fait uniquement de 9 chiffres ou plus, hors partie. Amis : `m_AllFriends`, `m_PortalFriends`, `m_CrossPlatformFriends`, `m_Blocks` (`UIDataPlayer`), lus toutes les 5 s au menu ; recherche par table (`G.known`), texte entier ou mot entier, même casse. Match passé ouvert : `m_SceneStack` → `UIProfile.m_UIScene.m_pInfos.m_pHistory.m_MatchDetails.m_pList.m_ListItems[].pDisplay.m_pData.sPlayer` (chemin repris de *historyfix*). Affichage confirmé en jeu par l'utilisateur (2026-12-12).
+
+**0.6.0 : pseudos choisis pour le groupe.** Réglages `party_1` à `party_4` (places dans `m_Social.m_Party`, sans le joueur). `G.party` lit les vrais noms, `S.renames` les relie aux pseudos choisis (mémoire seulement). Une liste vide garde les places d'avant : la partie peut ne pas lister le groupe. **Pas de synchronisation entre joueurs** : il faudrait un message codé dans le chat, visible par le groupe ; écarté.
 
 ### Mesure de la 0.5.1 (2026-12-12, `tempest.profile`, relevés de 10 s)
 Menu, tout activé : 0,103 → 0,093 ms/frame (~0,5 %) après la lecture unique de la longueur dans le hook natif ; ~780 appels/s, 100 % servis par le cache. **Pas encore mesuré en partie avec l'option `others`** : la garde de longueur y descend au nom le plus court des joueurs, donc davantage de cases du tableau sont lues avec `Tab` ouvert. Option coupée (par défaut) : même garde qu'en 0.4.4 (0,097 ms `Tab` ouvert).
@@ -160,7 +162,7 @@ powershell -ExecutionPolicy Bypass -File tests\run_lua_tests.ps1     # doit fini
 $T = "C:\FiF Project\Tools\TempestStudio\1.0.0-alpha.10"
 $M = "C:\FiF Project\Mods\Paladins-8.1\Mods\Paladins-StreamNickname-8.1"
 $K = "$env:USERPROFILE\.tempest-keys\machi-konno-v2"
-$P = "$M\dist\Paladins-StreamNickname-8.1-0.5.1.tempest"
+$P = "$M\dist\Paladins-StreamNickname-8.1-0.6.0.tempest"
 # Outil fourni avec le Launcher : Tempest refuse un paquet fait avec un outil ancien (table [build], format 3).
 $C = "$env:LOCALAPPDATA\Programs\tempest-launcher-electron\resources\binaries\tempest.exe"
 & $C mod pack   "$M\src" $P --key "$K.key"
@@ -224,4 +226,5 @@ Relevés (tout coché / tout décoché) : menu 0,196 / 0,095 ms ; sélection 0,1
 11. Accueil (0.4.5), sans ouvrir l'onglet Groupe : activer le masquage, changer de pseudo, couper le masquage ; la carte en bas à droite doit suivre à chaque fois, tout de suite.
 12. Autres joueurs (0.5.0), option activée au menu : sélection des champions (aucun vrai nom, même un instant), carte 5v5, `Tab`, barres d'équipe, noms au-dessus des personnages, fil des éliminations, chat, fin de partie ; un joueur garde le même pseudo partout ; la sourdine depuis `Tab` agit sur le bon joueur ; coût au profileur `Tab` ouvert et fermé.
 13. 0.5.1 : historique du profil (IDs en astérisques), détail d'un match passé, liste d'amis, groupe, invitation reçue (pseudos inventés). Le log doit dire `home screen card: 3` champs ou plus, jamais 0 au menu.
+14. 0.6.0, en groupe : donner un pseudo au membre 1 ; vérifier l'onglet Groupe, la sélection, la carte 5v5, `Tab`, le chat et le fil des éliminations ; à 3 joueurs ou plus, vérifier que les numéros suivent l'ordre affiché ; vider la case.
 9. Relever chaque écran qui montre encore le vrai nom (capture sans nom visible, ou description) : il passera par une donnée native non couverte.
