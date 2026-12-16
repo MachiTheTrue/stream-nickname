@@ -17,7 +17,7 @@ Checks:
     function call that could reach the server (SetName / ServerChangeName / SetPlayerName)
   - privacy: no log, toast or window text built from the learnt account name (S.names)
   - manifest: id, name, dependency on tempest-scripting>=1.1.0, and the same version as main.lua
-  - the dev probe (../StreamNickname-Probe-8.1): same Tempest rules, file access only in its
+  - the dev probe (../Paladins - Stream Nickname Probe): same Tempest rules, file access only in its
     Export diagnostic module, every exported line redacted, window, button and version present
 Exit code 0 = OK.
 """
@@ -256,7 +256,7 @@ for need in ("icon.png", "LICENSE", "README.md"):
 # Dev only, never published, but the same Tempest rules: ui called directly (its window), no pcall around
 # ui / draw calls or tempest.queue, no bit fallback, no network or raw memory. File access only in
 # lib/probe_capture.lua (Export diagnostic), and everything it writes goes through redact_line first.
-PROBE = os.path.normpath(os.path.join(ROOT, "..", "StreamNickname-Probe-8.1", "src"))
+PROBE = os.path.normpath(os.path.join(ROOT, "..", "Paladins - Stream Nickname Probe", "src"))
 PROBE_FILES = {}
 if not os.path.isdir(PROBE):
     err(f"sonde introuvable : {PROBE}")
